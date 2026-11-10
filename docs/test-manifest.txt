@@ -20,6 +20,17 @@ block_diagram_editor::tests::test_block_diagram_editor_json_roundtrip: test
 block_diagram_editor::tests::test_deleting_block_removes_wires: test
 block_diagram_editor::tests::test_editing_numeric_param_persists_across_frames: test
 block_diagram_editor::tests::test_editor_solver_config_persistence: test
+block_diagram_editor::tests::test_f1_block_alignment_operations: test
+block_diagram_editor::tests::test_f1_block_distribution_operations: test
+block_diagram_editor::tests::test_f1_clipboard_copy_paste: test
+block_diagram_editor::tests::test_f1_diagram_annotations: test
+block_diagram_editor::tests::test_f1_diagram_auto_layout: test
+block_diagram_editor::tests::test_f1_hierarchy_navigation: test
+block_diagram_editor::tests::test_f1_multi_selection_and_marquee: test
+block_diagram_editor::tests::test_f1_orthogonal_wire_routing: test
+block_diagram_editor::tests::test_f1_signal_path_highlighting: test
+block_diagram_editor::tests::test_f1_snap_to_grid_alignment: test
+block_diagram_editor::tests::test_f1_zoom_to_fit_canvas: test
 block_diagram_editor::tests::test_invalid_numeric_param_rejected_old_value_kept: test
 block_diagram_editor::tests::test_m4_block_rotation_and_simulation_e_unsupported_in_editor: test
 block_diagram_editor::tests::test_m4_electrical_library_and_palette_blocks: test

@@ -653,13 +653,12 @@ fn test_desktop_block_diagram_multi_port_sum_and_wire_retention() {
     // Add wire to newly created port 2
     editor
         .wires
-        .push(matrust_studio::block_diagram_editor::CanvasWire {
-            src_block: "1".to_string(),
-            src_port: 0,
-            dst_block: "2".to_string(),
-            dst_port: 2,
-            bend_offset: egui::Vec2::ZERO,
-        });
+        .push(matrust_studio::block_diagram_editor::CanvasWire::new(
+            "1".to_string(),
+            0,
+            "2".to_string(),
+            2,
+        ));
     assert_eq!(editor.wires.len(), 6);
 
     // Simulation runs cleanly with 3-port sum

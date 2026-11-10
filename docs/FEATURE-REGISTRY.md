@@ -33,3 +33,13 @@ This registry records all merged capabilities, user-facing blocks, and tool modu
 | **ISO C99 Code Generator** | Deployment | `crates/mlapp-sim/src/codegen.rs` | `test_codegen_circuit_mna_solver` | `GUI: UNVERIFIED` |
 | **Parameter Sweep Engine** | Design Exploration | `crates/mlapp-sim/src/sweep.rs` | `test_parameter_sweep_gain_variation` | `GUI: UNVERIFIED` |
 | **Multi-Level Undo/Redo** | Editor Polish | `apps/desktop/src/block_diagram_editor.rs` | `test_block_diagram_duplicate` | `GUI: UNVERIFIED` |
+| **Snap-to-Grid (`F1.01`)** | Block Editor | `apps/desktop/src/block_diagram_editor.rs` | `test_f1_snap_to_grid_alignment` | `GUI: UNVERIFIED` |
+| **Orthogonal Wire Routing (`F1.02`)** | Block Editor | `apps/desktop/src/block_diagram_editor.rs` | `test_f1_orthogonal_wire_routing` | `GUI: UNVERIFIED` |
+| **Multi-Block Marquee Selection (`F1.03`)** | Block Editor | `apps/desktop/src/block_diagram_editor.rs` | `test_f1_multi_selection_and_marquee` | `GUI: UNVERIFIED` |
+| **Clipboard Copy/Paste (`F1.04`)** | Block Editor | `apps/desktop/src/block_diagram_editor.rs` | `test_f1_clipboard_copy_paste` | `GUI: UNVERIFIED` |
+| **Block Alignment & Distribution (`F1.05`)** | Block Editor | `apps/desktop/src/block_diagram_editor.rs` | `test_f1_block_alignment_operations` | `GUI: UNVERIFIED` |
+| **Zoom-to-Fit Canvas (`F1.06`)** | Block Editor | `apps/desktop/src/block_diagram_editor.rs` | `test_f1_zoom_to_fit_canvas` | `GUI: UNVERIFIED` |
+| **Diagram Annotations & Labels (`F1.07`)** | Block Editor | `apps/desktop/src/block_diagram_editor.rs` | `test_f1_diagram_annotations` | `GUI: UNVERIFIED` |
+| **Signal-Path Highlighting (`F1.08`)** | Block Editor | `apps/desktop/src/block_diagram_editor.rs` | `test_f1_signal_path_highlighting` | `GUI: UNVERIFIED` |
+| **Hierarchy Navigation Breadcrumbs (`F1.13`)** | Block Editor | `apps/desktop/src/block_diagram_editor.rs` | `test_f1_hierarchy_navigation` | `GUI: UNVERIFIED` |
+| **Diagram Auto-Layout (`F1.14`)** | Block Editor | `apps/desktop/src/block_diagram_editor.rs` | `test_f1_diagram_auto_layout` | `GUI: UNVERIFIED` |

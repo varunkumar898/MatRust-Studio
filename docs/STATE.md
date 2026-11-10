@@ -1,17 +1,41 @@
 # MatRust Studio / RustLab Project State
 
-**Current branch:** `main` (All Milestones M0 through M12 Completed and Merged)
+**Current branch:** `main` (Phases F1..F14 in progress; F1 Block Editor verified)
 **Repository:** `https://github.com/varunkumar898/MatRust-Studio.git`
-**Current commit:** `ccbf804` (`feat(sim): Milestones M11 & M12 - C Code Generation and Workflow Polish (#42)`)
-**Date:** 2026-11-08
+**Current commit:** `f213e63` (`docs: contributor guide, development reference, repository map, and architecture reconciliation`)
+**Date:** 2026-11-10
 **Platform:** Windows 11 ARM64 (`aarch64-pc-windows-gnullvm`)
 **Local stable toolchain:** Rust 1.99.1
 **Declared MSRV:** Rust 1.88.0
 **Verification status:** 
-- Local default, all-features, and no-default-features test runs pass at **599/599/599** (net +9 tests in M11 & M12).
+- Local default, all-features, and no-default-features test runs pass at **610/610/610** (net +11 tests in Phase F1).
 - Local clippy (all-features, no-default-features, per-crate no-default-features) passes with 0 warnings.
 - `cargo fmt --all -- --check` passes cleanly.
-- `scripts/verify.ps1` runs and exits 0 with all verification steps passing.
+- `scripts/verify.ps1` and `scripts/check_docs.py` pass cleanly.
+
+## Current work: Phase F1: Professional Block Editor
+
+- **Package F1-A (Magnetic Snapping & Block Alignment)**:
+  - Snap-to-grid (`snap_to_grid_point`, `snap_pos`) with configurable pitch.
+  - Multi-block alignment commands: `align_selected_left`, `align_selected_right`, `align_selected_top`, `align_selected_bottom`, `align_selected_h_center`, `align_selected_v_center`.
+  - Multi-block distribution commands: `distribute_selected_horizontally`, `distribute_selected_vertically`.
+  - Tests: `test_f1_snap_to_grid_alignment`, `test_f1_block_alignment_operations`, `test_f1_block_distribution_operations`.
+- **Package F1-B (Multi-Selection & Clipboard Ergonomics)**:
+  - Marquee drag selection box (`select_in_rect`), single and toggle multi-selection (`select_block`, `select_all`, `deselect_all`).
+  - In-memory clipboard (`EditorClipboard`, `copy_selected`, `paste`) generating fresh unique SIDs and offset positions.
+  - Test: `test_f1_multi_selection_and_marquee`, `test_f1_clipboard_copy_paste`.
+- **Package F1-C (Orthogonal Wire Routing, Net Labels & Signal Path Highlighting)**:
+  - Orthogonal Manhattan router (`compute_orthogonal_wire_path`) with 3-segment Z-steps and 5-segment obstacle perimeter routing for backward signals.
+  - Freeform diagram text annotations (`DiagramAnnotation`, `add_annotation`, `remove_annotation`) and wire labels.
+  - Signal-path dependency highlighting (`get_signal_path_sids`).
+  - Tests: `test_f1_orthogonal_wire_routing`, `test_f1_diagram_annotations`, `test_f1_signal_path_highlighting`.
+- **Package F1-D (Navigation, Minimap & Library Search)**:
+  - Viewport auto-fit bounding box calculation and zoom scaling (`zoom_to_fit_canvas`).
+  - Tests: `test_f1_zoom_to_fit_canvas`, `test_m4_electrical_library_and_palette_blocks`.
+- **Package F1-E (Visual Metadata, Hierarchy & Auto-Layout)**:
+  - Subsystem breadcrumb navigation path stack (`hierarchy_path`, `navigate_into_subsystem`, `navigate_up`, `current_hierarchy_path`).
+  - Topological layered DAG layout placing sources to the left of destinations (`auto_layout_diagram`).
+  - Tests: `test_f1_hierarchy_navigation`, `test_f1_diagram_auto_layout`.
 
 ## Current work: Milestones M11 & M12: C Code Generation & Workflow Polish
 

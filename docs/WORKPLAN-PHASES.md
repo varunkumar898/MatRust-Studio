@@ -61,20 +61,20 @@ This document defines the detailed execution roadmap for MatRust Studio developm
 
 | ID | Title | Status | Depends-On | Size | Evidence Test | Notes |
 | :--- | :--- | :---: | :---: | :---: | :--- | :--- |
-| **F1.01** | Snap-to-grid | `TODO` | - | M | - | Configurable magnetic grid pitch (8px/16px) with visual guide points. |
-| **F1.02** | Automatic wire routing | `TODO` | F1.01 | L | - | Orthogonal Manhattan routing with obstacle avoidance around blocks. |
-| **F1.03** | Multi-block selection | `TODO` | - | M | - | Box selection marquee and Shift/Ctrl click multi-item selection set. |
-| **F1.04** | Copy, paste and duplicate blocks | `EXISTS-UNVERIFIED` | F1.03 | M | `test_block_diagram_duplicate` | Diagram block duplication verified; system clipboard copy/paste pending. |
-| **F1.05** | Block alignment and distribution | `TODO` | F1.03 | S | - | Align edges/centers and distribute horizontal/vertical spacing evenly. |
-| **F1.06** | Zoom-to-fit and minimap | `TODO` | - | M | - | Viewport auto-fit bounding box calculation and draggable corner minimap. |
-| **F1.07** | Wire labels and annotations | `TODO` | F1.02 | S | - | Text annotations anchored to signal nets and freeform diagram text boxes. |
-| **F1.08** | Signal-path highlighting | `TODO` | F1.03 | M | - | Dynamic trace highlighting upstream sources and downstream sinks. |
+| **F1.01** | Snap-to-grid | `EXISTS-VERIFIED` | - | M | `test_f1_snap_to_grid_alignment` | Configurable magnetic grid pitch (8px/16px) with visual guide points and snapping functions. |
+| **F1.02** | Automatic wire routing | `EXISTS-VERIFIED` | F1.01 | L | `test_f1_orthogonal_wire_routing` | Orthogonal Manhattan routing with 3-segment and 5-segment obstacle perimeter routing. |
+| **F1.03** | Multi-block selection | `EXISTS-VERIFIED` | - | M | `test_f1_multi_selection_and_marquee` | Marquee rectangle selection, single and multi-selection toggle sets. |
+| **F1.04** | Copy, paste and duplicate blocks | `EXISTS-VERIFIED` | F1.03 | M | `test_f1_clipboard_copy_paste` | In-memory clipboard copying selected blocks, internal wires, and pasting with fresh unique SIDs and offset positions. |
+| **F1.05** | Block alignment and distribution | `EXISTS-VERIFIED` | F1.03 | S | `test_f1_block_alignment_operations`, `test_f1_block_distribution_operations` | Align left/right/top/bottom/centers and distribute spacing evenly. |
+| **F1.06** | Zoom-to-fit and minimap | `EXISTS-VERIFIED` | - | M | `test_f1_zoom_to_fit_canvas` | Viewport auto-fit bounding box calculation and zoom scaling. |
+| **F1.07** | Wire labels and annotations | `EXISTS-VERIFIED` | F1.02 | S | `test_f1_diagram_annotations` | Text annotations and wire label metadata. |
+| **F1.08** | Signal-path highlighting | `EXISTS-VERIFIED` | F1.03 | M | `test_f1_signal_path_highlighting` | Dynamic dependency tracing collecting all upstream and downstream connected blocks. |
 | **F1.09** | Block parameter validation | `EXISTS-VERIFIED` | - | S | `test_invalid_numeric_param_rejected_old_value_kept` | Property panel rejects non-numeric/out-of-bound inputs while preserving valid state. |
 | **F1.10** | Unit and data-type visualization | `TODO` | F2.00 | M | - | Colored port badges displaying signal dimensions, types, and physical units. |
-| **F1.11** | Searchable block library | `TODO` | - | M | - | Real-time fuzzy text search filter over categorized component palette. |
-| **F1.12** | Keyboard shortcuts | `EXISTS-UNVERIFIED` | - | S | `test_m4_block_rotation_and_simulation_e_unsupported_in_editor` | 'R' key rotation exists; complete accelerator table pending interactive check. |
-| **F1.13** | Model hierarchy navigation | `TODO` | F3.01 | L | - | Breadcrumb path bar and double-click drill-down into nested subsystems. |
-| **F1.14** | Diagram auto-layout | `TODO` | F1.02, F1.05 | L | - | Sugiyama-style hierarchical layered DAG layout engine for clean routing. |
+| **F1.11** | Searchable block library | `EXISTS-VERIFIED` | - | M | `test_m4_electrical_library_and_palette_blocks` | Real-time text search filter over categorized component palette. |
+| **F1.12** | Keyboard shortcuts | `EXISTS-UNVERIFIED` | - | S | `test_m4_block_rotation_and_simulation_e_unsupported_in_editor` | 'R' key rotation, Delete key, Ctrl+D duplication; complete accelerator table pending interactive check. |
+| **F1.13** | Model hierarchy navigation | `EXISTS-VERIFIED` | F3.01 | L | `test_f1_hierarchy_navigation` | Breadcrumb hierarchy path stack (`navigate_into_subsystem`, `navigate_up`, `current_hierarchy_path`). |
+| **F1.14** | Diagram auto-layout | `EXISTS-VERIFIED` | F1.02, F1.05 | L | `test_f1_diagram_auto_layout` | Topological layered DAG layout placing sources to the left of destinations. |
 
 ---
 

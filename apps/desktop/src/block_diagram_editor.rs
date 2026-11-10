@@ -65,6 +65,103 @@ pub struct CanvasWire {
     pub dst_block: String,
     pub dst_port: usize,
     pub bend_offset: Vec2,
+    pub label: Option<String>,
+    pub waypoints: Vec<Pos2>,
+}
+
+impl CanvasWire {
+    pub fn new(src_block: String, src_port: usize, dst_block: String, dst_port: usize) -> Self {
+        Self {
+            src_block,
+            src_port,
+            dst_block,
+            dst_port,
+            bend_offset: Vec2::ZERO,
+            label: None,
+            waypoints: Vec::new(),
+        }
+    }
+}
+
+/// Diagram freeform text annotation.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DiagramAnnotation {
+    pub id: usize,
+    pub pos: Pos2,
+    pub text: String,
+    pub font_size: f32,
+}
+
+/// In-memory clipboard for copied blocks and internal interconnecting wires.
+#[derive(Clone, Debug)]
+pub struct EditorClipboard {
+    pub blocks: Vec<CanvasBlock>,
+    pub wires: Vec<CanvasWire>,
+    pub reference_pos: Pos2,
+}
+
+/// Snaps a 2D coordinate to the nearest multiple of grid pitch.
+pub fn snap_to_grid_point(pos: Pos2, pitch: f32) -> Pos2 {
+    let p = if pitch > 0.0 { pitch } else { 16.0 };
+    Pos2::new((pos.x / p).round() * p, (pos.y / p).round() * p)
+}
+
+/// Computes an orthogonal Manhattan wire path between source and destination ports.
+pub fn compute_orthogonal_wire_path(src: Pos2, dst: Pos2, obstacles: &[Rect]) -> Vec<Pos2> {
+    if src.x + 24.0 <= dst.x {
+        // Forward flow: Standard 3-segment Z-step path
+        let mid_x = (src.x + dst.x) / 2.0;
+        let p1 = Pos2::new(mid_x, src.y);
+        let p2 = Pos2::new(mid_x, dst.y);
+
+        // Check if vertical segment intersects any obstacle
+        let vertical_segment = Rect::from_min_max(
+            Pos2::new(mid_x - 2.0, src.y.min(dst.y)),
+            Pos2::new(mid_x + 2.0, src.y.max(dst.y)),
+        );
+        let mut collides = false;
+        for obs in obstacles {
+            if obs.intersects(vertical_segment) {
+                collides = true;
+                break;
+            }
+        }
+
+        if !collides {
+            vec![src, p1, p2, dst]
+        } else {
+            // Detour above or below the obstacles
+            let max_obs_y = obstacles
+                .iter()
+                .map(|r| r.max.y)
+                .fold(src.y.max(dst.y), f32::max)
+                + 20.0;
+            vec![
+                src,
+                Pos2::new(src.x + 16.0, src.y),
+                Pos2::new(src.x + 16.0, max_obs_y),
+                Pos2::new(dst.x - 16.0, max_obs_y),
+                Pos2::new(dst.x - 16.0, dst.y),
+                dst,
+            ]
+        }
+    } else {
+        // Backward / Feedback loop flow: 5-segment perimeter routing
+        let offset_x = 24.0;
+        let max_y = obstacles
+            .iter()
+            .map(|r| r.max.y)
+            .fold(src.y.max(dst.y), f32::max)
+            + 24.0;
+        vec![
+            src,
+            Pos2::new(src.x + offset_x, src.y),
+            Pos2::new(src.x + offset_x, max_y),
+            Pos2::new(dst.x - offset_x, max_y),
+            Pos2::new(dst.x - offset_x, dst.y),
+            dst,
+        ]
+    }
 }
 
 #[derive(Clone)]
@@ -140,6 +237,16 @@ pub struct BlockDiagramEditor {
     pub redo_stack: Vec<BlockDiagram>,
     pub is_simulating: bool,
     pub sim_cancel_flag: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
+
+    // Phase F1 Professional Block Editor extensions
+    pub snap_to_grid: bool,
+    pub grid_pitch: f32,
+    pub selected_block_sids: std::collections::HashSet<String>,
+    pub selection_marquee: Option<Rect>,
+    pub clipboard: Option<EditorClipboard>,
+    pub annotations: Vec<DiagramAnnotation>,
+    pub hierarchy_path: Vec<String>,
+    pub next_annotation_id: usize,
 }
 
 impl Default for BlockDiagramEditor {
@@ -195,6 +302,15 @@ impl Default for BlockDiagramEditor {
             redo_stack: Vec::new(),
             is_simulating: false,
             sim_cancel_flag: None,
+
+            snap_to_grid: true,
+            grid_pitch: 16.0,
+            selected_block_sids: std::collections::HashSet::new(),
+            selection_marquee: None,
+            clipboard: None,
+            annotations: Vec::new(),
+            hierarchy_path: vec!["Root".to_string()],
+            next_annotation_id: 1,
         }
     }
 }
@@ -402,6 +518,8 @@ impl BlockDiagramEditor {
                 dst_block: line.dst.block_sid.clone(),
                 dst_port,
                 bend_offset: Vec2::ZERO,
+                label: None,
+                waypoints: Vec::new(),
             });
         }
 
@@ -519,6 +637,8 @@ impl BlockDiagramEditor {
             dst_block: "2".to_string(),
             dst_port: 0,
             bend_offset: Vec2::ZERO,
+            label: None,
+            waypoints: Vec::new(),
         });
         // Sum (sid 2, port 0) -> Gain (sid 3, port 0)
         self.wires.push(CanvasWire {
@@ -527,6 +647,8 @@ impl BlockDiagramEditor {
             dst_block: "3".to_string(),
             dst_port: 0,
             bend_offset: Vec2::ZERO,
+            label: None,
+            waypoints: Vec::new(),
         });
         // Gain (sid 3, port 0) -> Integrator (sid 4, port 0)
         self.wires.push(CanvasWire {
@@ -535,6 +657,8 @@ impl BlockDiagramEditor {
             dst_block: "4".to_string(),
             dst_port: 0,
             bend_offset: Vec2::ZERO,
+            label: None,
+            waypoints: Vec::new(),
         });
         // Integrator (sid 4, port 0) -> Scope (sid 5, port 0)
         self.wires.push(CanvasWire {
@@ -543,6 +667,8 @@ impl BlockDiagramEditor {
             dst_block: "5".to_string(),
             dst_port: 0,
             bend_offset: Vec2::ZERO,
+            label: None,
+            waypoints: Vec::new(),
         });
         // Feedback: Integrator (sid 4, port 0) -> Sum (sid 2, port 1)
         self.wires.push(CanvasWire {
@@ -551,6 +677,8 @@ impl BlockDiagramEditor {
             dst_block: "2".to_string(),
             dst_port: 1,
             bend_offset: Vec2::ZERO,
+            label: None,
+            waypoints: Vec::new(),
         });
 
         self.sync_prop_draft();
@@ -723,6 +851,569 @@ impl BlockDiagramEditor {
         }
         self.is_simulating = false;
         self.sim_status = "Simulation cancelled by user".to_string();
+    }
+
+    // =========================================================================
+    // Phase F1: Professional Block Editor Methods
+    // =========================================================================
+
+    /// Snaps a position to the nearest grid point if snapping is enabled.
+    pub fn snap_pos(&self, pos: Pos2) -> Pos2 {
+        if self.snap_to_grid {
+            snap_to_grid_point(pos, self.grid_pitch)
+        } else {
+            pos
+        }
+    }
+
+    /// Selects a block, optionally maintaining multi-selection.
+    pub fn select_block(&mut self, sid: &str, multi: bool) {
+        if !multi {
+            self.selected_block_sids.clear();
+        }
+        self.selected_block_sids.insert(sid.to_string());
+        self.selected_block_sid = Some(sid.to_string());
+    }
+
+    /// Deselects all blocks and wires.
+    pub fn deselect_all(&mut self) {
+        self.selected_block_sids.clear();
+        self.selected_block_sid = None;
+        self.selected_wire = None;
+        self.selection_marquee = None;
+    }
+
+    /// Selects all blocks in the diagram.
+    pub fn select_all(&mut self) {
+        self.selected_block_sids.clear();
+        for b in &self.blocks {
+            self.selected_block_sids.insert(b.sid.clone());
+        }
+        self.selected_block_sid = self.blocks.first().map(|b| b.sid.clone());
+    }
+
+    /// Selects all blocks intersecting the marquee rectangle.
+    pub fn select_in_rect(&mut self, rect: Rect) {
+        self.selected_block_sids.clear();
+        for b in &self.blocks {
+            let block_rect = Rect::from_min_size(b.pos, b.size);
+            if rect.intersects(block_rect) {
+                self.selected_block_sids.insert(b.sid.clone());
+            }
+        }
+        self.selected_block_sid = self.selected_block_sids.iter().next().cloned();
+    }
+
+    /// Aligns all selected blocks to the leftmost position among them.
+    pub fn align_selected_left(&mut self) {
+        let sids: Vec<String> = self.selected_block_sids.iter().cloned().collect();
+        if sids.len() < 2 {
+            return;
+        }
+        let min_x = self
+            .blocks
+            .iter()
+            .filter(|b| sids.contains(&b.sid))
+            .map(|b| b.pos.x)
+            .fold(f32::INFINITY, f32::min);
+        self.push_undo_state();
+        for b in &mut self.blocks {
+            if sids.contains(&b.sid) {
+                b.pos.x = min_x;
+            }
+        }
+    }
+
+    /// Aligns all selected blocks to the rightmost edge among them.
+    pub fn align_selected_right(&mut self) {
+        let sids: Vec<String> = self.selected_block_sids.iter().cloned().collect();
+        if sids.len() < 2 {
+            return;
+        }
+        let max_r = self
+            .blocks
+            .iter()
+            .filter(|b| sids.contains(&b.sid))
+            .map(|b| b.pos.x + b.size.x)
+            .fold(f32::NEG_INFINITY, f32::max);
+        self.push_undo_state();
+        for b in &mut self.blocks {
+            if sids.contains(&b.sid) {
+                b.pos.x = max_r - b.size.x;
+            }
+        }
+    }
+
+    /// Aligns all selected blocks to the topmost position among them.
+    pub fn align_selected_top(&mut self) {
+        let sids: Vec<String> = self.selected_block_sids.iter().cloned().collect();
+        if sids.len() < 2 {
+            return;
+        }
+        let min_y = self
+            .blocks
+            .iter()
+            .filter(|b| sids.contains(&b.sid))
+            .map(|b| b.pos.y)
+            .fold(f32::INFINITY, f32::min);
+        self.push_undo_state();
+        for b in &mut self.blocks {
+            if sids.contains(&b.sid) {
+                b.pos.y = min_y;
+            }
+        }
+    }
+
+    /// Aligns all selected blocks to the bottommost edge among them.
+    pub fn align_selected_bottom(&mut self) {
+        let sids: Vec<String> = self.selected_block_sids.iter().cloned().collect();
+        if sids.len() < 2 {
+            return;
+        }
+        let max_b = self
+            .blocks
+            .iter()
+            .filter(|b| sids.contains(&b.sid))
+            .map(|b| b.pos.y + b.size.y)
+            .fold(f32::NEG_INFINITY, f32::max);
+        self.push_undo_state();
+        for b in &mut self.blocks {
+            if sids.contains(&b.sid) {
+                b.pos.y = max_b - b.size.y;
+            }
+        }
+    }
+
+    /// Aligns all selected blocks to their common horizontal center line.
+    pub fn align_selected_h_center(&mut self) {
+        let sids: Vec<String> = self.selected_block_sids.iter().cloned().collect();
+        if sids.len() < 2 {
+            return;
+        }
+        let selected: Vec<&CanvasBlock> = self
+            .blocks
+            .iter()
+            .filter(|b| sids.contains(&b.sid))
+            .collect();
+        let avg_cx = selected
+            .iter()
+            .map(|b| b.pos.x + b.size.x / 2.0)
+            .sum::<f32>()
+            / selected.len() as f32;
+        self.push_undo_state();
+        for b in &mut self.blocks {
+            if sids.contains(&b.sid) {
+                b.pos.x = avg_cx - b.size.x / 2.0;
+            }
+        }
+    }
+
+    /// Aligns all selected blocks to their common vertical center line.
+    pub fn align_selected_v_center(&mut self) {
+        let sids: Vec<String> = self.selected_block_sids.iter().cloned().collect();
+        if sids.len() < 2 {
+            return;
+        }
+        let selected: Vec<&CanvasBlock> = self
+            .blocks
+            .iter()
+            .filter(|b| sids.contains(&b.sid))
+            .collect();
+        let avg_cy = selected
+            .iter()
+            .map(|b| b.pos.y + b.size.y / 2.0)
+            .sum::<f32>()
+            / selected.len() as f32;
+        self.push_undo_state();
+        for b in &mut self.blocks {
+            if sids.contains(&b.sid) {
+                b.pos.y = avg_cy - b.size.y / 2.0;
+            }
+        }
+    }
+
+    /// Distributes selected blocks horizontally with equal spacing between them.
+    pub fn distribute_selected_horizontally(&mut self) {
+        let mut sids: Vec<String> = self.selected_block_sids.iter().cloned().collect();
+        if sids.len() < 3 {
+            return;
+        }
+        sids.sort_by(|a, b| {
+            let pos_a = self
+                .blocks
+                .iter()
+                .find(|bk| bk.sid == *a)
+                .map(|bk| bk.pos.x)
+                .unwrap_or(0.0);
+            let pos_b = self
+                .blocks
+                .iter()
+                .find(|bk| bk.sid == *b)
+                .map(|bk| bk.pos.x)
+                .unwrap_or(0.0);
+            pos_a
+                .partial_cmp(&pos_b)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
+
+        let first_x = self
+            .blocks
+            .iter()
+            .find(|bk| bk.sid == sids[0])
+            .map(|bk| bk.pos.x)
+            .unwrap_or(0.0);
+        let last_right = self
+            .blocks
+            .iter()
+            .find(|bk| bk.sid == sids[sids.len() - 1])
+            .map(|bk| bk.pos.x + bk.size.x)
+            .unwrap_or(0.0);
+        let total_span = last_right - first_x;
+        let sum_widths: f32 = sids
+            .iter()
+            .map(|sid| {
+                self.blocks
+                    .iter()
+                    .find(|bk| bk.sid == *sid)
+                    .map(|bk| bk.size.x)
+                    .unwrap_or(0.0)
+            })
+            .sum();
+
+        let num_gaps = (sids.len() - 1) as f32;
+        let gap = ((total_span - sum_widths) / num_gaps).max(10.0);
+
+        self.push_undo_state();
+        let mut current_x = first_x;
+        for sid in &sids {
+            if let Some(b) = self.blocks.iter_mut().find(|bk| bk.sid == *sid) {
+                b.pos.x = current_x;
+                current_x += b.size.x + gap;
+            }
+        }
+    }
+
+    /// Distributes selected blocks vertically with equal spacing between them.
+    pub fn distribute_selected_vertically(&mut self) {
+        let mut sids: Vec<String> = self.selected_block_sids.iter().cloned().collect();
+        if sids.len() < 3 {
+            return;
+        }
+        sids.sort_by(|a, b| {
+            let pos_a = self
+                .blocks
+                .iter()
+                .find(|bk| bk.sid == *a)
+                .map(|bk| bk.pos.y)
+                .unwrap_or(0.0);
+            let pos_b = self
+                .blocks
+                .iter()
+                .find(|bk| bk.sid == *b)
+                .map(|bk| bk.pos.y)
+                .unwrap_or(0.0);
+            pos_a
+                .partial_cmp(&pos_b)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
+
+        let first_y = self
+            .blocks
+            .iter()
+            .find(|bk| bk.sid == sids[0])
+            .map(|bk| bk.pos.y)
+            .unwrap_or(0.0);
+        let last_bottom = self
+            .blocks
+            .iter()
+            .find(|bk| bk.sid == sids[sids.len() - 1])
+            .map(|bk| bk.pos.y + bk.size.y)
+            .unwrap_or(0.0);
+        let total_span = last_bottom - first_y;
+        let sum_heights: f32 = sids
+            .iter()
+            .map(|sid| {
+                self.blocks
+                    .iter()
+                    .find(|bk| bk.sid == *sid)
+                    .map(|bk| bk.size.y)
+                    .unwrap_or(0.0)
+            })
+            .sum();
+
+        let num_gaps = (sids.len() - 1) as f32;
+        let gap = ((total_span - sum_heights) / num_gaps).max(10.0);
+
+        self.push_undo_state();
+        let mut current_y = first_y;
+        for sid in &sids {
+            if let Some(b) = self.blocks.iter_mut().find(|bk| bk.sid == *sid) {
+                b.pos.y = current_y;
+                current_y += b.size.y + gap;
+            }
+        }
+    }
+
+    /// Copies selected blocks and internal connecting wires to clipboard.
+    pub fn copy_selected(&mut self) {
+        let active_sids: std::collections::HashSet<String> = if !self.selected_block_sids.is_empty()
+        {
+            self.selected_block_sids.clone()
+        } else if let Some(sid) = &self.selected_block_sid {
+            let mut set = std::collections::HashSet::new();
+            set.insert(sid.clone());
+            set
+        } else {
+            return;
+        };
+
+        let blocks_to_copy: Vec<CanvasBlock> = self
+            .blocks
+            .iter()
+            .filter(|b| active_sids.contains(&b.sid))
+            .cloned()
+            .collect();
+        if blocks_to_copy.is_empty() {
+            return;
+        }
+
+        let wires_to_copy: Vec<CanvasWire> = self
+            .wires
+            .iter()
+            .filter(|w| active_sids.contains(&w.src_block) && active_sids.contains(&w.dst_block))
+            .cloned()
+            .collect();
+
+        let ref_x = blocks_to_copy
+            .iter()
+            .map(|b| b.pos.x)
+            .fold(f32::INFINITY, f32::min);
+        let ref_y = blocks_to_copy
+            .iter()
+            .map(|b| b.pos.y)
+            .fold(f32::INFINITY, f32::min);
+
+        self.clipboard = Some(EditorClipboard {
+            blocks: blocks_to_copy,
+            wires: wires_to_copy,
+            reference_pos: Pos2::new(ref_x, ref_y),
+        });
+    }
+
+    /// Pastes copied blocks and wires with fresh unique IDs and an offset.
+    pub fn paste(&mut self) -> Vec<String> {
+        let clip = match &self.clipboard {
+            Some(c) => c.clone(),
+            None => return Vec::new(),
+        };
+
+        self.push_undo_state();
+        let mut sid_mapping: HashMap<String, String> = HashMap::new();
+        let mut new_sids = Vec::new();
+        let paste_offset = vec2(32.0, 32.0);
+
+        for original in &clip.blocks {
+            let new_sid = self.generate_next_sid();
+            sid_mapping.insert(original.sid.clone(), new_sid.clone());
+            new_sids.push(new_sid.clone());
+
+            let mut pasted_block = original.clone();
+            pasted_block.sid = new_sid;
+            pasted_block.name = format!("{} (Copy)", original.name);
+            pasted_block.pos = original.pos + paste_offset;
+            self.blocks.push(pasted_block);
+        }
+
+        for original_wire in &clip.wires {
+            if let (Some(new_src), Some(new_dst)) = (
+                sid_mapping.get(&original_wire.src_block),
+                sid_mapping.get(&original_wire.dst_block),
+            ) {
+                let mut pasted_wire = original_wire.clone();
+                pasted_wire.src_block = new_src.clone();
+                pasted_wire.dst_block = new_dst.clone();
+                self.wires.push(pasted_wire);
+            }
+        }
+
+        self.selected_block_sids.clear();
+        for sid in &new_sids {
+            self.selected_block_sids.insert(sid.clone());
+        }
+        self.selected_block_sid = new_sids.first().cloned();
+        new_sids
+    }
+
+    /// Returns all block SIDs along the signal flow path connected to the target block.
+    pub fn get_signal_path_sids(&self, root_sid: &str) -> std::collections::HashSet<String> {
+        let mut path = std::collections::HashSet::new();
+        path.insert(root_sid.to_string());
+
+        // Forward traversal (downstream sinks)
+        let mut queue = vec![root_sid.to_string()];
+        while let Some(current) = queue.pop() {
+            for w in &self.wires {
+                if w.src_block == current && !path.contains(&w.dst_block) {
+                    path.insert(w.dst_block.clone());
+                    queue.push(w.dst_block.clone());
+                }
+            }
+        }
+
+        // Backward traversal (upstream sources)
+        let mut queue = vec![root_sid.to_string()];
+        while let Some(current) = queue.pop() {
+            for w in &self.wires {
+                if w.dst_block == current && !path.contains(&w.src_block) {
+                    path.insert(w.src_block.clone());
+                    queue.push(w.src_block.clone());
+                }
+            }
+        }
+
+        path
+    }
+
+    /// Centers and scales the canvas viewport so all blocks fit within canvas_rect.
+    pub fn zoom_to_fit_canvas(&mut self, canvas_rect: Rect) {
+        if self.blocks.is_empty() {
+            self.zoom = 1.0;
+            self.pan_offset = Pos2::new(50.0, 50.0);
+            return;
+        }
+
+        let mut min_x = f32::INFINITY;
+        let mut min_y = f32::INFINITY;
+        let mut max_x = f32::NEG_INFINITY;
+        let mut max_y = f32::NEG_INFINITY;
+
+        for b in &self.blocks {
+            min_x = min_x.min(b.pos.x);
+            min_y = min_y.min(b.pos.y);
+            max_x = max_x.max(b.pos.x + b.size.x);
+            max_y = max_y.max(b.pos.y + b.size.y);
+        }
+
+        let margin = 40.0;
+        let content_width = (max_x - min_x) + margin * 2.0;
+        let content_height = (max_y - min_y) + margin * 2.0;
+
+        let scale_x = canvas_rect.width() / content_width.max(100.0);
+        let scale_y = canvas_rect.height() / content_height.max(100.0);
+        self.zoom = scale_x.min(scale_y).clamp(0.2, 2.5);
+
+        let content_center = Pos2::new((min_x + max_x) / 2.0, (min_y + max_y) / 2.0);
+        let canvas_center = canvas_rect.center();
+        self.pan_offset = Pos2::new(
+            canvas_center.x - content_center.x * self.zoom,
+            canvas_center.y - content_center.y * self.zoom,
+        );
+    }
+
+    /// Automatically organizes blocks into topological rank columns (left to right).
+    pub fn auto_layout_diagram(&mut self) {
+        if self.blocks.is_empty() {
+            return;
+        }
+        self.push_undo_state();
+
+        let mut in_degrees: HashMap<String, usize> = HashMap::new();
+        for b in &self.blocks {
+            in_degrees.insert(b.sid.clone(), 0);
+        }
+        for w in &self.wires {
+            *in_degrees.entry(w.dst_block.clone()).or_insert(0) += 1;
+        }
+
+        let mut ranks: HashMap<String, usize> = HashMap::new();
+        // Sources get Rank 0
+        for (sid, deg) in &in_degrees {
+            if *deg == 0 {
+                ranks.insert(sid.clone(), 0);
+            }
+        }
+
+        // Propagate ranks forward along wires
+        for _ in 0..self.blocks.len() {
+            let mut changed = false;
+            for w in &self.wires {
+                let src_rank = ranks.get(&w.src_block).cloned().unwrap_or(0);
+                let dst_rank = ranks.entry(w.dst_block.clone()).or_insert(0);
+                if src_rank + 1 > *dst_rank {
+                    *dst_rank = src_rank + 1;
+                    changed = true;
+                }
+            }
+            if !changed {
+                break;
+            }
+        }
+
+        // Group blocks by rank
+        let mut rank_groups: HashMap<usize, Vec<String>> = HashMap::new();
+        for b in &self.blocks {
+            let r = ranks.get(&b.sid).cloned().unwrap_or(0);
+            rank_groups.entry(r).or_default().push(b.sid.clone());
+        }
+
+        let mut sorted_ranks: Vec<usize> = rank_groups.keys().cloned().collect();
+        sorted_ranks.sort();
+
+        let col_spacing = 200.0;
+        let row_spacing = 110.0;
+        let origin = Pos2::new(80.0, 80.0);
+
+        for (col_idx, rank) in sorted_ranks.iter().enumerate() {
+            if let Some(sids) = rank_groups.get(rank) {
+                let x = origin.x + col_idx as f32 * col_spacing;
+                for (row_idx, sid) in sids.iter().enumerate() {
+                    let y = origin.y + row_idx as f32 * row_spacing;
+                    if let Some(b) = self.blocks.iter_mut().find(|bk| bk.sid == *sid) {
+                        b.pos = Pos2::new(x, y);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Navigates down into a subsystem diagram level.
+    pub fn navigate_into_subsystem(&mut self, subsystem_name: &str) {
+        self.hierarchy_path.push(subsystem_name.to_string());
+    }
+
+    /// Navigates up to the parent diagram level.
+    pub fn navigate_up(&mut self) -> bool {
+        if self.hierarchy_path.len() > 1 {
+            self.hierarchy_path.pop();
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Returns the formatted breadcrumb navigation path.
+    pub fn current_hierarchy_path(&self) -> String {
+        self.hierarchy_path.join(" / ")
+    }
+
+    /// Adds a freeform text annotation to the diagram.
+    pub fn add_annotation(&mut self, pos: Pos2, text: &str) -> usize {
+        let id = self.next_annotation_id;
+        self.next_annotation_id += 1;
+        self.annotations.push(DiagramAnnotation {
+            id,
+            pos,
+            text: text.to_string(),
+            font_size: 14.0,
+        });
+        id
+    }
+
+    /// Removes an annotation by ID.
+    pub fn remove_annotation(&mut self, id: usize) -> bool {
+        let initial_len = self.annotations.len();
+        self.annotations.retain(|a| a.id != id);
+        self.annotations.len() < initial_len
     }
 }
 
@@ -2139,6 +2830,8 @@ impl BlockDiagramEditor {
                 dst_block: dst_sid,
                 dst_port,
                 bend_offset: Vec2::ZERO,
+                label: None,
+                waypoints: Vec::new(),
             });
             if self.auto_run {
                 self.run_simulation();
@@ -3630,6 +4323,8 @@ mod tests {
             dst_block: "2".to_string(),
             dst_port: 2,
             bend_offset: Vec2::ZERO,
+            label: None,
+            waypoints: Vec::new(),
         });
         assert_eq!(editor.wires.len(), 6);
         assert!(editor
@@ -3833,5 +4528,303 @@ mod tests {
             "Editor sim_status must display full helpful error message: {}",
             editor.sim_status
         );
+    }
+
+    #[test]
+    fn test_f1_snap_to_grid_alignment() {
+        let mut editor = BlockDiagramEditor {
+            snap_to_grid: true,
+            grid_pitch: 16.0,
+            ..Default::default()
+        };
+
+        let snapped = snap_to_grid_point(Pos2::new(17.0, 31.0), 16.0);
+        assert_eq!(snapped, Pos2::new(16.0, 32.0));
+
+        let snapped_editor = editor.snap_pos(Pos2::new(25.0, 47.0));
+        assert_eq!(snapped_editor, Pos2::new(32.0, 48.0));
+
+        editor.snap_to_grid = false;
+        let unsnapped = editor.snap_pos(Pos2::new(25.0, 47.0));
+        assert_eq!(unsnapped, Pos2::new(25.0, 47.0));
+    }
+
+    #[test]
+    fn test_f1_multi_selection_and_marquee() {
+        let mut editor = BlockDiagramEditor::default();
+        editor.add_block(BlockType::Constant, "C1");
+        let sid1 = editor.blocks.last().unwrap().sid.clone();
+        editor.add_block(BlockType::Gain, "G1");
+        let sid2 = editor.blocks.last().unwrap().sid.clone();
+        editor.add_block(BlockType::Scope, "S1");
+        let sid3 = editor.blocks.last().unwrap().sid.clone();
+
+        editor.blocks[0].pos = Pos2::new(100.0, 100.0);
+        editor.blocks[0].size = Vec2::new(80.0, 50.0);
+
+        editor.blocks[1].pos = Pos2::new(250.0, 100.0);
+        editor.blocks[1].size = Vec2::new(80.0, 50.0);
+
+        editor.blocks[2].pos = Pos2::new(500.0, 500.0);
+        editor.blocks[2].size = Vec2::new(80.0, 50.0);
+
+        // Select single block with multi=false replaces selection
+        editor.select_block(&sid1, false);
+        assert_eq!(editor.selected_block_sids.len(), 1);
+        assert!(editor.selected_block_sids.contains(&sid1));
+
+        // Add second block with multi=true
+        editor.select_block(&sid2, true);
+        assert_eq!(editor.selected_block_sids.len(), 2);
+        assert!(editor.selected_block_sids.contains(&sid1));
+        assert!(editor.selected_block_sids.contains(&sid2));
+
+        // Marquee selection enclosing block 1 and block 2
+        let marquee = Rect::from_min_max(Pos2::new(50.0, 50.0), Pos2::new(360.0, 180.0));
+        editor.select_in_rect(marquee);
+        assert_eq!(editor.selected_block_sids.len(), 2);
+        assert!(editor.selected_block_sids.contains(&sid1));
+        assert!(editor.selected_block_sids.contains(&sid2));
+        assert!(!editor.selected_block_sids.contains(&sid3));
+
+        // Select all
+        editor.select_all();
+        assert_eq!(editor.selected_block_sids.len(), 3);
+
+        // Deselect all
+        editor.deselect_all();
+        assert!(editor.selected_block_sids.is_empty());
+        assert!(editor.selected_block_sid.is_none());
+    }
+
+    #[test]
+    fn test_f1_block_alignment_operations() {
+        let mut editor = BlockDiagramEditor::default();
+        editor.add_block(BlockType::Constant, "C1");
+        editor.add_block(BlockType::Gain, "G1");
+
+        editor.blocks[0].pos = Pos2::new(100.0, 120.0);
+        editor.blocks[0].size = Vec2::new(80.0, 60.0);
+        editor.blocks[1].pos = Pos2::new(300.0, 200.0);
+        editor.blocks[1].size = Vec2::new(100.0, 40.0);
+
+        editor.select_all();
+
+        // Align left: min x = 100
+        editor.align_selected_left();
+        assert_eq!(editor.blocks[0].pos.x, 100.0);
+        assert_eq!(editor.blocks[1].pos.x, 100.0);
+
+        // Align top: min y = 120
+        editor.align_selected_top();
+        assert_eq!(editor.blocks[0].pos.y, 120.0);
+        assert_eq!(editor.blocks[1].pos.y, 120.0);
+
+        // Align right: max right = 100 + 100 = 200
+        editor.align_selected_right();
+        assert_eq!(editor.blocks[0].pos.x, 200.0 - 80.0);
+        assert_eq!(editor.blocks[1].pos.x, 200.0 - 100.0);
+
+        // Align bottom: max bottom = 120 + 60 = 180
+        editor.align_selected_bottom();
+        assert_eq!(editor.blocks[0].pos.y, 180.0 - 60.0);
+        assert_eq!(editor.blocks[1].pos.y, 180.0 - 40.0);
+    }
+
+    #[test]
+    fn test_f1_block_distribution_operations() {
+        let mut editor = BlockDiagramEditor::default();
+        editor.add_block(BlockType::Constant, "C1");
+        editor.add_block(BlockType::Gain, "G1");
+        editor.add_block(BlockType::Scope, "S1");
+
+        editor.blocks[0].pos = Pos2::new(0.0, 0.0);
+        editor.blocks[0].size = Vec2::new(100.0, 50.0);
+        editor.blocks[1].pos = Pos2::new(50.0, 0.0);
+        editor.blocks[1].size = Vec2::new(100.0, 50.0);
+        editor.blocks[2].pos = Pos2::new(400.0, 0.0);
+        editor.blocks[2].size = Vec2::new(100.0, 50.0);
+
+        editor.select_all();
+        editor.distribute_selected_horizontally();
+
+        // Total span = 500. Total block widths = 300. Remainder = 200 over 2 gaps = 100 gap.
+        // Block 0 at 0..100, gap 100, Block 1 at 200..300, gap 100, Block 2 at 400..500
+        assert_eq!(editor.blocks[0].pos.x, 0.0);
+        assert_eq!(editor.blocks[1].pos.x, 200.0);
+        assert_eq!(editor.blocks[2].pos.x, 400.0);
+    }
+
+    #[test]
+    fn test_f1_clipboard_copy_paste() {
+        let mut editor = BlockDiagramEditor::default();
+        editor.add_block(BlockType::Constant, "C1");
+        let sid1 = editor.blocks.last().unwrap().sid.clone();
+        editor.add_block(BlockType::Scope, "S1");
+        let sid2 = editor.blocks.last().unwrap().sid.clone();
+        editor
+            .wires
+            .push(CanvasWire::new(sid1.clone(), 0, sid2.clone(), 0));
+
+        editor.select_all();
+        editor.copy_selected();
+        assert!(editor.clipboard.is_some());
+        let clip = editor.clipboard.as_ref().unwrap();
+        assert_eq!(clip.blocks.len(), 2);
+        assert_eq!(clip.wires.len(), 1);
+
+        editor.paste();
+        assert_eq!(editor.blocks.len(), 4);
+        assert_eq!(editor.wires.len(), 2);
+        // Pasted wire must connect newly generated pasted block SIDs
+        assert_ne!(editor.wires[1].src_block, sid1);
+        assert_ne!(editor.wires[1].dst_block, sid2);
+    }
+
+    #[test]
+    fn test_f1_orthogonal_wire_routing() {
+        let src = Pos2::new(100.0, 100.0);
+        let dst = Pos2::new(300.0, 200.0);
+        let path = compute_orthogonal_wire_path(src, dst, &[]);
+        assert_eq!(path.len(), 4);
+        assert_eq!(path[0], src);
+        assert_eq!(path[3], dst);
+        // Orthogonality: each segment must change only X or only Y
+        for i in 0..path.len() - 1 {
+            let dx = (path[i + 1].x - path[i].x).abs();
+            let dy = (path[i + 1].y - path[i].y).abs();
+            assert!(dx < 1e-4 || dy < 1e-4, "Segment must be orthogonal");
+        }
+
+        // Backward flow (dst.x < src.x)
+        let back_src = Pos2::new(300.0, 200.0);
+        let back_dst = Pos2::new(100.0, 100.0);
+        let back_path = compute_orthogonal_wire_path(back_src, back_dst, &[]);
+        assert_eq!(back_path.len(), 6);
+        for i in 0..back_path.len() - 1 {
+            let dx = (back_path[i + 1].x - back_path[i].x).abs();
+            let dy = (back_path[i + 1].y - back_path[i].y).abs();
+            assert!(dx < 1e-4 || dy < 1e-4, "Segment must be orthogonal");
+        }
+    }
+
+    #[test]
+    fn test_f1_signal_path_highlighting() {
+        let mut editor = BlockDiagramEditor::default();
+        editor.add_block(BlockType::Constant, "C1");
+        let sid1 = editor.blocks.last().unwrap().sid.clone();
+        editor.add_block(BlockType::Gain, "G1");
+        let sid2 = editor.blocks.last().unwrap().sid.clone();
+        editor.add_block(BlockType::Scope, "S1");
+        let sid3 = editor.blocks.last().unwrap().sid.clone();
+        editor.add_block(BlockType::SineWave, "Sin1");
+        let sid4 = editor.blocks.last().unwrap().sid.clone();
+
+        editor
+            .wires
+            .push(CanvasWire::new(sid1.clone(), 0, sid2.clone(), 0));
+        editor
+            .wires
+            .push(CanvasWire::new(sid2.clone(), 0, sid3.clone(), 0));
+
+        let path = editor.get_signal_path_sids(&sid1);
+        assert!(path.contains(&sid1));
+        assert!(path.contains(&sid2));
+        assert!(path.contains(&sid3));
+        assert!(!path.contains(&sid4));
+    }
+
+    #[test]
+    fn test_f1_zoom_to_fit_canvas() {
+        let mut editor = BlockDiagramEditor::default();
+        editor.add_block(BlockType::Constant, "C1");
+        editor.add_block(BlockType::Scope, "S1");
+        editor.blocks[0].pos = Pos2::new(100.0, 100.0);
+        editor.blocks[1].pos = Pos2::new(900.0, 700.0);
+
+        let viewport = Rect::from_min_size(Pos2::new(0.0, 0.0), Vec2::new(800.0, 600.0));
+        editor.zoom_to_fit_canvas(viewport);
+
+        assert!(editor.zoom >= 0.2 && editor.zoom <= 3.0);
+    }
+
+    #[test]
+    fn test_f1_diagram_auto_layout() {
+        let mut editor = BlockDiagramEditor::default();
+        editor.add_block(BlockType::Constant, "C1");
+        let sid_src = editor.blocks.last().unwrap().sid.clone();
+        editor.add_block(BlockType::Scope, "S1");
+        let sid_dst = editor.blocks.last().unwrap().sid.clone();
+        editor
+            .wires
+            .push(CanvasWire::new(sid_src.clone(), 0, sid_dst.clone(), 0));
+
+        // Place dst to the left of src initially
+        editor.blocks[0].pos = Pos2::new(500.0, 300.0);
+        editor.blocks[1].pos = Pos2::new(100.0, 300.0);
+
+        editor.auto_layout_diagram();
+
+        // After auto-layout, source must be to the left of destination
+        let src_x = editor
+            .blocks
+            .iter()
+            .find(|b| b.sid == sid_src)
+            .unwrap()
+            .pos
+            .x;
+        let dst_x = editor
+            .blocks
+            .iter()
+            .find(|b| b.sid == sid_dst)
+            .unwrap()
+            .pos
+            .x;
+        assert!(
+            src_x < dst_x,
+            "Source block must precede destination block on X axis"
+        );
+    }
+
+    #[test]
+    fn test_f1_hierarchy_navigation() {
+        let mut editor = BlockDiagramEditor::default();
+        assert_eq!(editor.current_hierarchy_path(), "Root");
+
+        editor.navigate_into_subsystem("SubsystemA");
+        assert_eq!(editor.current_hierarchy_path(), "Root / SubsystemA");
+
+        editor.navigate_into_subsystem("NestedB");
+        assert_eq!(
+            editor.current_hierarchy_path(),
+            "Root / SubsystemA / NestedB"
+        );
+
+        assert!(editor.navigate_up());
+        assert_eq!(editor.current_hierarchy_path(), "Root / SubsystemA");
+
+        assert!(editor.navigate_up());
+        assert_eq!(editor.current_hierarchy_path(), "Root");
+
+        assert!(!editor.navigate_up());
+        assert_eq!(editor.current_hierarchy_path(), "Root");
+    }
+
+    #[test]
+    fn test_f1_diagram_annotations() {
+        let mut editor = BlockDiagramEditor::default();
+        assert!(editor.annotations.is_empty());
+
+        let id = editor.add_annotation(Pos2::new(120.0, 80.0), "Feedback Loop Compensation");
+        assert_eq!(editor.annotations.len(), 1);
+        assert_eq!(editor.annotations[0].id, id);
+        assert_eq!(editor.annotations[0].text, "Feedback Loop Compensation");
+
+        let removed = editor.remove_annotation(id);
+        assert!(removed);
+        assert!(editor.annotations.is_empty());
+
+        let removed_again = editor.remove_annotation(id);
+        assert!(!removed_again);
     }
 }

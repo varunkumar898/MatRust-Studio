@@ -1329,6 +1329,13 @@ pub fn get_help_text(name: &str) -> Option<&'static str> {
              Description:\
                plot(x, y) plots y versus x as a line on the current axes.\n               Requires x and y to have the same length.\n"
         ),
+        "plot3" => Some(
+            "PLOT3  Plot lines and points in 3-D space.\n\n\
+             Syntax:\n\
+               plot3(x, y, z)\n\n\
+             Description:\n\
+               plot3(x, y, z) plots coordinates in 3-D space connecting them with straight line segments.\n"
+        ),
         "scatter" => Some(
             "SCATTER  Scatter plot.\n\n\
              Syntax:\n\
@@ -1465,10 +1472,89 @@ pub fn get_help_text(name: &str) -> Option<&'static str> {
         ),
         "zlabel" => Some(
             "ZLABEL  Set z-axis label.\n\n\
-             Syntax:\
+             Syntax:\n\
                zlabel(txt)\n\n\
-             Description:\
+             Description:\n\
                zlabel(txt) sets the z-axis label on the current axes.\n"
+        ),
+        "del2" => Some(
+            "DEL2  Discrete Laplacian of array.\n\n\
+             Syntax:\n\
+               L = del2(U)\n\
+               L = del2(U, h)\n\
+               L = del2(U, hx, hy)\n\n\
+             Description:\n\
+               L = del2(U) computes a discrete approximation of Laplace's differential\n\
+               operator applied to U, defined as 1/(2*ndim) * nabla^2 U.\n"
+        ),
+        "ind2sub" => Some(
+            "IND2SUB  Multiple subscripts from linear index.\n\n\
+             Syntax:\n\
+               [I, J] = ind2sub(sz, IND)\n\
+               [I1, I2, ..., In] = ind2sub(sz, IND)\n\n\
+             Description:\n\
+               ind2sub determines the equivalent subscript values corresponding to a\n\
+               given single index into an array of size sz.\n"
+        ),
+        "sub2ind" => Some(
+            "SUB2IND  Linear index from multiple subscripts.\n\n\
+             Syntax:\n\
+               IND = sub2ind(sz, I, J)\n\
+               IND = sub2ind(sz, I1, I2, ..., In)\n\n\
+             Description:\n\
+               sub2ind determines the equivalent single index corresponding to given\n\
+               subscript values into an array of size sz.\n"
+        ),
+        "linsolve" => Some(
+            "LINSOLVE  Solve linear system of equations.\n\n\
+             Syntax:\n\
+               X = linsolve(A, B)\n\n\
+             Description:\n\
+               X = linsolve(A, B) solves the linear system A*X = B using LU factorization\n\
+               for square matrices or QR factorization for rectangular matrices.\n"
+        ),
+        "ode45" => Some(
+            "ODE45  Solve non-stiff differential equations, medium order method.\n\n\
+             Syntax:\n\
+               [t, y] = ode45(odefun, tspan, y0)\n\n\
+             Description:\n\
+               [t, y] = ode45(odefun, tspan, y0) integrates the system of differential\n\
+               equations y' = f(t,y) from time tspan(1) to tspan(end) with initial\n\
+               conditions y0 using the Dormand-Prince (4,5) pair.\n"
+        ),
+        "ode23" => Some(
+            "ODE23  Solve non-stiff differential equations, low order method.\n\n\
+             Syntax:\n\
+               [t, y] = ode23(odefun, tspan, y0)\n\n\
+             Description:\n\
+               [t, y] = ode23(odefun, tspan, y0) integrates the system of differential\n\
+               equations y' = f(t,y) from time tspan(1) to tspan(end) with initial\n\
+               conditions y0 using the Bogacki-Shampine (2,3) pair.\n"
+        ),
+        "fzero" => Some(
+            "FZERO  Root of single-variable nonlinear function.\n\n\
+             Syntax:\n\
+               x = fzero(fun, x0)\n\
+               [x, fval] = fzero(fun, x0)\n\n\
+             Description:\n\
+               x = fzero(fun, x0) tries to find a zero of fun near x0 using Brent's method.\n"
+        ),
+        "fminsearch" => Some(
+            "FMINSEARCH  Multidimensional unconstrained nonlinear minimization (Nelder-Mead).\n\n\
+             Syntax:\n\
+               x = fminsearch(fun, x0)\n\
+               [x, fval] = fminsearch(fun, x0)\n\n\
+             Description:\n\
+               x = fminsearch(fun, x0) finds the minimum of an unconstrained multivariable\n\
+               function starting at x0 using the Nelder-Mead simplex algorithm.\n"
+        ),
+        "integral" => Some(
+            "INTEGRAL  Numerically evaluate integral of function.\n\n\
+             Syntax:\n\
+               q = integral(fun, a, b)\n\n\
+             Description:\n\
+               q = integral(fun, a, b) numerically approximates the integral of function\n\
+               fun from a to b using adaptive quadrature.\n"
         ),
         _ => None,
     }

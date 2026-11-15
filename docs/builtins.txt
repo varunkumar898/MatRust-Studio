@@ -40,6 +40,7 @@ cummin
 cumprod
 cumsum
 cumtrapz
+del2
 det
 diag
 diff
@@ -69,8 +70,10 @@ flintmax
 fliplr
 flipud
 floor
+fminsearch
 fprintf
 full
+fzero
 gca
 gcf
 gradient
@@ -90,10 +93,12 @@ ikine_2link
 imag
 imfilter
 imresize
+ind2sub
 int16
 int32
 int64
 int8
+integral
 interp1
 intmax
 intmin
@@ -118,6 +123,7 @@ kmeans
 kron
 legend
 length
+linsolve
 linspace
 load
 log
@@ -148,12 +154,15 @@ norm
 null
 num2str
 numel
+ode23
+ode45
 ones
 orth
 peaks
 permute
 pinv
 plot
+plot3
 polyfit
 polyval
 prctile
@@ -211,6 +220,7 @@ strsplit
 strtrim
 struct
 structfun
+sub2ind
 subplot
 sum
 summary

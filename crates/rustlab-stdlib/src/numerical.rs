@@ -346,14 +346,77 @@ pub fn cumtrapz_fn(args: &[Value], _nargout: usize) -> Result<Vec<Value>, EvalEr
     Ok(vec![Value::Double(res_da)])
 }
 
-/// Numerical gradient: g = gradient(f) or gradient(f, h).
-pub fn gradient_fn(args: &[Value], _nargout: usize) -> Result<Vec<Value>, EvalError> {
+/// Numerical gradient: g = gradient(f) or [fx, fy] = gradient(z, hx, hy).
+pub fn gradient_fn(args: &[Value], nargout: usize) -> Result<Vec<Value>, EvalError> {
     if args.is_empty() {
         return Err(user_err(
             "MATLAB:minrhs",
             "gradient requires at least 1 input.",
         ));
     }
+
+    let shp = args[0].shape();
+    // 2D matrix case
+    if shp.len() == 2 && shp[0] > 1 && shp[1] > 1 {
+        let (m, n) = (shp[0], shp[1]);
+        let z = extract_f64_slice(&args[0])?;
+
+        let (hx, hy) = if args.len() >= 3 {
+            let hx = extract_f64_slice(&args[1])?.first().copied().unwrap_or(1.0);
+            let hy = extract_f64_slice(&args[2])?.first().copied().unwrap_or(1.0);
+            (hx, hy)
+        } else if args.len() == 2 {
+            let h = extract_f64_slice(&args[1])?.first().copied().unwrap_or(1.0);
+            (h, h)
+        } else {
+            (1.0, 1.0)
+        };
+
+        if hx <= 0.0 || hy <= 0.0 {
+            return Err(user_err(
+                "RUSTLAB:gradient:invalidSpacing",
+                "Spacing must be positive.",
+            ));
+        }
+
+        // FX: gradient along columns (horizontal, across cols)
+        let mut fx = vec![0.0; m * n];
+        for r in 0..m {
+            // First col
+            fx[r + 0 * m] = (z[r + 1 * m] - z[r + 0 * m]) / hx;
+            // Interior cols
+            for c in 1..(n - 1) {
+                fx[r + c * m] = (z[r + (c + 1) * m] - z[r + (c - 1) * m]) / (2.0 * hx);
+            }
+            // Last col
+            fx[r + (n - 1) * m] = (z[r + (n - 1) * m] - z[r + (n - 2) * m]) / hx;
+        }
+
+        // FY: gradient along rows (vertical, down rows)
+        let mut fy = vec![0.0; m * n];
+        for c in 0..n {
+            let col_off = c * m;
+            // First row
+            fy[0 + col_off] = (z[1 + col_off] - z[0 + col_off]) / hy;
+            // Interior rows
+            for r in 1..(m - 1) {
+                fy[r + col_off] = (z[r + 1 + col_off] - z[r - 1 + col_off]) / (2.0 * hy);
+            }
+            // Last row
+            fy[m - 1 + col_off] = (z[m - 1 + col_off] - z[m - 2 + col_off]) / hy;
+        }
+
+        let fx_arr = DenseArray::from_vec_unchecked(vec![m, n], fx);
+        let fy_arr = DenseArray::from_vec_unchecked(vec![m, n], fy);
+
+        if nargout >= 2 {
+            return Ok(vec![Value::Double(fx_arr), Value::Double(fy_arr)]);
+        } else {
+            return Ok(vec![Value::Double(fx_arr)]);
+        }
+    }
+
+    // 1D vector case
     let f = extract_f64_slice(&args[0])?;
     let h = if args.len() >= 2 {
         extract_f64_slice(&args[1])?.first().copied().unwrap_or(1.0)
@@ -391,8 +454,54 @@ pub fn gradient_fn(args: &[Value], _nargout: usize) -> Result<Vec<Value>, EvalEr
     // Backward difference at end
     g.push((f[n - 1] - f[n - 2]) / h);
 
-    let res_da = DenseArray::from_vec_unchecked(vec![1, n], g);
+    let out_shp = if shp.len() == 2 && shp[0] == n {
+        vec![n, 1]
+    } else {
+        vec![1, n]
+    };
+    let res_da = DenseArray::from_vec_unchecked(out_shp, g);
     Ok(vec![Value::Double(res_da)])
+}
+
+/// Discrete 5-point Laplacian: l = del2(u) or del2(u, h).
+pub fn del2_fn(args: &[Value], _nargout: usize) -> Result<Vec<Value>, EvalError> {
+    if args.is_empty() {
+        return Err(user_err("MATLAB:minrhs", "del2 requires at least 1 input."));
+    }
+    let shp = args[0].shape();
+    if shp.len() != 2 || shp[0] < 3 || shp[1] < 3 {
+        return Err(user_err("MATLAB:del2:minSize", "Matrix must be at least 3x3."));
+    }
+    let (m, n) = (shp[0], shp[1]);
+    let u = extract_f64_slice(&args[0])?;
+    let h = if args.len() >= 2 {
+        extract_f64_slice(&args[1])?.first().copied().unwrap_or(1.0)
+    } else {
+        1.0
+    };
+    let h2 = h * h;
+
+    let mut out = vec![0.0; m * n];
+    for c in 1..(n - 1) {
+        for r in 1..(m - 1) {
+            let u_c = u[r + c * m];
+            let d2x = (u[r + (c + 1) * m] - 2.0 * u_c + u[r + (c - 1) * m]) / h2;
+            let d2y = (u[r + 1 + c * m] - 2.0 * u_c + u[r - 1 + c * m]) / h2;
+            out[r + c * m] = 0.25 * (d2x + d2y);
+        }
+    }
+    // Boundaries replicate nearest interior
+    for r in 0..m {
+        out[r + 0 * m] = out[r + 1 * m];
+        out[r + (n - 1) * m] = out[r + (n - 2) * m];
+    }
+    for c in 0..n {
+        out[0 + c * m] = out[1 + c * m];
+        out[m - 1 + c * m] = out[m - 2 + c * m];
+    }
+
+    let arr = DenseArray::from_vec_unchecked(vec![m, n], out);
+    Ok(vec![Value::Double(arr)])
 }
 
 /// 1-D interpolation: yq = interp1(x, y, xq, method).

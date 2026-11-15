@@ -336,3 +336,54 @@ This document provides a structured handoff ledger between agent sessions, recor
 2. Await owner review and merge of `docs/plan-polyglot`.
 3. Proceed to implementation tasks as governed by `docs/WORKPLAN.md`.
 
+---
+
+## Session Handoff Entry: Master Implementation - Core Numerical Engine, Solvers, 3D Plotting & Engineering Simulations
+
+- **Date:** 2026-11-15
+- **Branch:** `task/math-engine-solvers`
+- **Target PR Base:** `main` (commit `8e567c5`)
+- **Session Focus:** Implementation of Master MATLAB-compatible mathematical and engineering computing engine: language semantics, rectangular linear algebra, calculus, ODE solvers (`ode45`, `ode23`), optimization & root finding (`fzero`, `fminsearch`), quadrature (`integral`), 3D trajectory plotting (`plot3`), and engineering physics verification.
+
+### 1. Completed in This Session
+1. **Language & Parser Semantics**:
+   - `crates/rustlab-parse/src/ast.rs` & `crates/rustlab-parse/src/parser.rs`: Added `AssignTarget::Ignore(Span)` to support `~` output discarding in single and multiple assignments (`[~, idx] = max(...)`). Added command-style statement parsing (`clc; clear; close all; hold on; grid on; clear x y;`).
+   - `crates/rustlab-eval/src/eval.rs` & `scope.rs`: Implemented `AssignTarget::Ignore` handling, environment variable clearing for `clear`, output log clearing for `clc`.
+2. **Linear Algebra & Shape Operations**:
+   - `crates/rustlab-stdlib/src/shape_inspect.rs`: Added `ind2sub` (N-D column-major strides with multi-output returns) and `sub2ind`.
+   - `crates/rustlab-stdlib/src/linalg.rs`: Generalized matrix left division `A \ b` and `linsolve`:
+     - Overdetermined ($M > N$): Least-squares solution via Householder QR decomposition with back-substitution.
+     - Underdetermined ($M < N$): Minimum-norm solution via pseudoinverse SVD.
+3. **Calculus & Discrete Operators**:
+   - `crates/rustlab-stdlib/src/numerical.rs`: Enhanced `gradient` to compute 2D directional derivatives `[Fx, Fy] = gradient(Z, hx, hy)`. Added 2D discrete Laplacian `del2(U, hx, hy)`.
+4. **Differential Equation, Optimization & Quadrature Solvers**:
+   - `crates/rustlab-eval/src/eval.rs` & `crates/rustlab-eval/src/lib.rs`: Added `call_active_handle` and thread-local active interpreter evaluation guard to execute function handles `@(t, y) ...` and lexical closures directly inside numerical algorithms without interpreter allocation overhead.
+   - `crates/rustlab-stdlib/src/solvers.rs`:
+     - `ode45`: Adaptive Dormand-Prince 5(4) Runge-Kutta with local truncation error control, optimal step-size adaptation, and FSAL evaluation.
+     - `ode23`: Adaptive Bogacki-Shampine 3(2) Runge-Kutta.
+     - `fzero`: Brent's method root-finding with automated outward bracketing.
+     - `fminsearch`: Nelder-Mead simplex unconstrained multivariable optimization (reflection, expansion, contraction, shrink).
+     - `integral`: Adaptive Simpson quadrature with recursive error subdivision.
+5. **3D Visualization & Projections**:
+   - `crates/rustlab-plot/src/lib.rs` & `crates/rustlab-plot/src/svg.rs`: Added `Series::Line3D(Line3D)` with orthographic camera projection (azimuth, elevation), depth sorting, and deterministic SVG rendering.
+   - `crates/rustlab-stdlib/src/plot_builtins.rs`: Added `plot3(x, y, z)`. Added auto-creation of figures when targeting specific figure indices `figure(n)`.
+6. **Documentation, Builtins Registry & Hygiene**:
+   - Created documentation pages in `docs/functions/`: `del2.md`, `fminsearch.md`, `fzero.md`, `ind2sub.md`, `integral.md`, `linsolve.md`, `ode23.md`, `ode45.md`, `plot3.md`, `sub2ind.md`.
+   - Added interactive help text for all new builtins in `crates/rustlab-stdlib/src/help.rs`.
+   - Updated `docs/builtins.txt` to 259 sorted registered builtins.
+   - Updated `docs/test-manifest.txt` monotonically to 638 tests (0 missing).
+   - Audited zero privacy leaks with `python scripts/check_docs.py`.
+
+### 2. Verified Baseline State
+- **Regression Suite:** `cargo test -p rustlab-stdlib --test regression_a312_tests` passes (16 tests).
+- **Numerical Suite:** `cargo test -p rustlab-stdlib --test numerical_tests` passes (12 tests).
+- **Plot Suite:** `cargo test -p rustlab-plot` passes (42 tests).
+- **Engineering Simulation Suite:** `cargo test -p rustlab-stdlib --test engineering_simulation_tests` passes (7 tests: DC nodal analysis, RLC transient, 3-phase power, diode operating point, mass-spring-damper, 2D heat transfer, 3D Lorenz attractor).
+- **Documentation & Privacy Checks:** `python scripts/check_docs.py` passes (0 leaks, all internal links valid).
+- **Test Manifest:** 638 tests verified monotonic with 0 missing.
+
+### 3. Immediate Next Steps for Next Session
+1. Create task branch `task/math-engine-solvers`, commit changes with author identity `varunkumar898 <varunkumar898@users.noreply.github.com>`.
+2. Push branch for owner review and PR creation.
+
+

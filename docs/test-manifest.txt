@@ -474,6 +474,7 @@ test_m9_singular_circuit_matrix_error_reporting: test
 test_m9_voltage_source_loop_and_autofix: test
 test_m9_w_step_fast_time_constant_heuristic: test
 test_machine_learning_fitlm_predict_kmeans: test
+test_math_gallery_dock_placement_and_migration: test
 test_matio_builtin_load_save: test
 test_matio_image_sparse_and_empty_roundtrip: test
 test_matlab_bridge_delegation_and_unsupported_hint: test
@@ -685,6 +686,7 @@ tests::hold_clears_series_when_off: test
 tests::hold_is_independent_across_axes: test
 tests::hold_keeps_series_when_on: test
 tests::hold_off_returns_to_replace: test
+theme::tests::test_wcag_contrast_ratios_across_themes_and_states: test
 ticks::tests::degenerate_range_does_not_panic: test
 ticks::tests::deterministic_across_calls: test
 ticks::tests::negative_range: test

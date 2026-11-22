@@ -9,7 +9,7 @@
 //! 6. Fractals & Chaos
 
 use crate::theme::Theme;
-use egui::{pos2, vec2, Color32, Frame, Label, Layout, Rect, RichText, ScrollArea, Stroke, Ui};
+use egui::{RichText, ScrollArea, Ui};
 
 /// Information about a Math Gallery example entry.
 #[derive(Clone, Debug)]
@@ -747,7 +747,8 @@ impl MathGalleryPanel {
                     };
                     let text = RichText::new(d).size(12.0);
                     let btn = if is_active {
-                        egui::Button::new(text.color(Color32::WHITE)).fill(theme.accent)
+                        let (bg, fg) = theme.accent_button();
+                        egui::Button::new(text.color(fg)).fill(bg)
                     } else {
                         egui::Button::new(text.color(theme.text_secondary))
                     };
@@ -837,7 +838,7 @@ impl MathGalleryPanel {
                         let bg = if is_selected {
                             theme.active_tab
                         } else {
-                            Color32::TRANSPARENT
+                            theme.panel_bg
                         };
 
                         egui::Frame::NONE
@@ -920,7 +921,7 @@ impl MathGalleryPanel {
                             ui.label(
                                 RichText::new("[Verified Numerical Simulation]")
                                     .size(11.0)
-                                    .color(Color32::from_rgb(46, 160, 67)),
+                                    .color(theme.success),
                             );
                         });
 
@@ -943,13 +944,14 @@ impl MathGalleryPanel {
 
                         // Actions Row
                         ui.horizontal(|ui| {
+                            let (accent_bg, accent_fg) = theme.accent_button();
                             let run_btn = egui::Button::new(
                                 RichText::new("▶  Run in Engine")
                                     .size(13.0)
-                                    .color(Color32::WHITE)
+                                    .color(accent_fg)
                                     .strong(),
                             )
-                            .fill(theme.accent)
+                            .fill(accent_bg)
                             .min_size(egui::vec2(120.0, 26.0));
 
                             if ui
@@ -1002,8 +1004,8 @@ impl MathGalleryPanel {
 
                         // Verification Benchmark Box
                         egui::Frame::NONE
-                            .fill(Color32::from_rgba_unmultiplied(0, 114, 189, 20))
-                            .stroke(egui::Stroke::new(1.0_f32, theme.accent))
+                            .fill(theme.panel_bg)
+                            .stroke(egui::Stroke::new(1.0_f32, theme.border))
                             .corner_radius(4.0)
                             .inner_margin(8.0)
                             .show(ui, |ui| {

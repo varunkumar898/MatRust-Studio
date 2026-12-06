@@ -9,7 +9,7 @@
 //! 6. Fractals & Chaos
 
 use crate::theme::Theme;
-use egui::{pos2, vec2, Color32, Frame, Label, Layout, Rect, RichText, ScrollArea, Stroke, Ui};
+use egui::{Color32, RichText, ScrollArea, Ui};
 
 /// Information about a Math Gallery example entry.
 #[derive(Clone, Debug)]

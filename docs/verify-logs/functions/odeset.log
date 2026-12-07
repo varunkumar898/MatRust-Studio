@@ -1,0 +1,36 @@
+﻿Function: odeset
+Category: ODE & Simulation
+Test expression: opts = odeset('RelTol', 1e-4, 'AbsTol', 1e-7); disp(opts)
+Expected result: Struct with RelTol and AbsTol fields
+Actual stdout:
+  struct with fields:
+
+    AbsTol:    1.0000e-07
+    BDF:    []
+    Events:    []
+    InitialStep:    []
+    JPattern:    []
+    Jacobian:    []
+    Mass:    []
+    MassSingular:    []
+    MaxOrder:    []
+    MaxStep:    []
+    NonNegative:    []
+    NormControl:    []
+    OutputFcn:    []
+    OutputSel:    []
+    Refine:    []
+    RelTol:    1.0000e-04
+    Stats:    []
+    Vectorized:    []
+ans =
+
+   []
+
+Actual stderr:
+
+Exit code: 0
+Duration: 122ms
+Status: EXISTS-WORKS
+Oracle / tolerance: Create/alter ODE options structure
+Notes: Executed successfully and produced expected output

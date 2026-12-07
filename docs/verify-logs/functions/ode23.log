@@ -1,0 +1,17 @@
+﻿Function: ode23
+Category: ODE & Simulation
+Test expression: [t, y] = ode23(@(t,y) -y, [0, 1], 1); disp(abs(y(end) - exp(-1)) < 1e-2)
+Expected result: 1
+Actual stdout:
+     1
+ans =
+
+   []
+
+Actual stderr:
+
+Exit code: 0
+Duration: 133ms
+Status: EXISTS-WORKS
+Oracle / tolerance: Bogacki-Shampine 3(2) solver y' = -y, y(0)=1 => y(1)=exp(-1)
+Notes: Executed successfully and produced expected output

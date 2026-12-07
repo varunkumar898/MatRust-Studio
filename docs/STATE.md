@@ -1,19 +1,111 @@
 # MatRust Studio / RustLab Project State
 
-**Current branch:** `feat/m11-m12-codegen-workflow` (Milestones M11: C Code Generation & M12: Workflow Polish)
+**Current branch:** `task/p3-per-subplot-interaction`
 **Repository:** `https://github.com/varunkumar898/MatRust-Studio.git`
-**Current base commit:** `ffe6ef1` (`feat/m10-examples-docs`)
-**Date:** 2026-11-08
+**Current commit:** `d0873a3` (`Merge pull request #55 from varunkumar898/task/p2-independent-axes-and-limits`)
+**Date:** 2026-11-15
 **Platform:** Windows 11 ARM64 (`aarch64-pc-windows-gnullvm`)
 **Local stable toolchain:** Rust 1.99.1
 **Declared MSRV:** Rust 1.88.0
 **Verification status:** 
-- Local default, all-features, and no-default-features test runs pass at **599/599/599** (net +9 tests in M11 & M12).
-- Local clippy (all-features, no-default-features, per-crate no-default-features) passes with 0 warnings.
+- Local default, all-features, and no-default-features test runs pass at **623/623/623** (net +4 unit and regression tests in Task P3).
+- Master test manifest `docs/test-manifest.txt` exactly matches `cargo test --workspace -- --list` (623 named tests).
+- `scripts/check_docs.py` verifies 0 privacy path leaks, 100% link resolution, and 242/249 builtin documentation coverage.
+- `scripts/check_layout_gate.py` verifies canonical snapshot integrity, minimum panel bounds, and approval tracking.
+- `scripts/verify.ps1` and `scripts/verify.sh` integrate `check_docs.py` and `check_layout_gate.py` as automated gates.
 - `cargo fmt --all -- --check` passes cleanly.
-- `scripts/verify.ps1` runs and exits 0 with all verification steps passing.
 
-## Current work: Milestones M11 & M12: C Code Generation & Workflow Polish
+## Current work: Wave 1 Task P3: Per-Subplot Interaction
+
+- **Branch `task/p3-per-subplot-interaction`**: Select, hover, zoom and pan the subplot under the pointer; cursor readout; opt-in shared axes synchronization.
+  - Implemented per-axes interaction model in `crates/rustlab-plot/src/lib.rs`:
+    - Added `AxesInteraction` (`is_selected`, `is_hovered`, `cursor_data`, `nearest_point`, `view_offset`, `zoom_factor`) and `NearestPoint` on `Axes`.
+    - Added coordinate mapping methods: `Axes::pixel_to_data`, `Axes::data_to_pixel`, `Axes::find_nearest_point`.
+    - Added `Figure::compute_axes_rects` computing non-overlapping screen geometry for single and multi-subplot figures.
+    - Added `Figure::hit_test_axes` mapping pointer screen coordinates `(px, py)` to the target axes.
+    - Added `Figure::handle_pointer_move` updating per-axes hover, cursor data, and nearest point readout.
+    - Added `Figure::handle_pointer_click` and `Figure::select_axes` managing per-axes selection and `current_axes`.
+    - Added `Figure::zoom_subplot` and `Figure::pan_subplot` with opt-in shared axes limit synchronization (zooming/panning linked subplots moves linked axes together while leaving unlinked subplots untouched).
+  - Enhanced desktop visualization in `apps/desktop/src/figures.rs`:
+    - Added per-subplot hover border highlight and cursor coordinate readout `(x, y)` inside hovered subplot boundaries.
+  - Added 4 integration and regression tests in `crates/rustlab-plot/tests/snapshot_tests.rs`:
+    - `test_pointer_hit_test_maps_click_to_correct_axes`
+    - `test_zooming_one_subplot_leaves_other_limits_unchanged`
+    - `test_linked_axes_move_together_on_zoom_and_pan`
+    - `test_cursor_readout_matches_data_value`
+  - Workspace test count grew from 619 to 623 (+4 tests).
+
+## Previous work: Wave 1 Task P2: Shared Axes and Limits / Independent Axes Properties
+
+- **Branch `task/p2-independent-axes-and-limits`** (Merged in PR #55, commit `d0873a3`):
+  - Implemented independent axes properties in `crates/rustlab-plot/src/lib.rs`:
+    - Added `xticks`, `xticklabels`, `yticks`, `yticklabels` on `Axes`.
+    - Added helper setters on `Axes` for limits, scales, ticks, grid, titles, labels, and legends.
+    - Added `Figure::link_axes` and `Figure::unlink_axes`.
+  - Updated SVG rendering in `crates/rustlab-plot/src/svg.rs`:
+    - Enhanced `resolve_limits` to synchronize shared axes limits across linked axes.
+    - Added `map_px` and `map_py` supporting both `Scale::Linear` and `Scale::Log` projections.
+    - Implemented `render_legend` and `log_ticks`.
+  - Added 4 unit and regression tests in `crates/rustlab-plot/tests/snapshot_tests.rs`.
+
+## Previous work: Wave 1 Task P1: Subplot Rendering
+
+- **Branch `task/p1-subplot-rendering`** (Merged in PR #54, commit `a139572`):
+  - Implemented `SubplotPosition` with `single`, `spanning`, `grid_bounds`, and `compute_rect` in `crates/rustlab-plot/src/lib.rs`.
+  - Added `subplot_pos`, `shared_x_with`, and `shared_y_with` on `Axes`.
+  - Added `Figure::deterministic_axes()`, `Figure::subplot(m, n, p)`, and `Figure::subplot_spanning(m, n, indices)`.
+  - Implemented multi-axes deterministic SVG layout in `crates/rustlab-plot/src/svg.rs` with `grid_lines_subplot` preventing neighbor bleeding and strict backward-compatible preservation of single default axes.
+  - Updated `crates/rustlab-stdlib/src/plot_builtins.rs` `subplot_fn` to support 1-arg (`211`), 3-arg scalar (`2, 2, 3`), and 3-arg vector (`2, 2, [1, 2]`) with dimension validation and axes selection.
+  - Updated `apps/desktop/src/figures.rs` to render all axes for multi-axes figures in their respective grid tiles.
+  - Added golden SVG snapshot tests in `crates/rustlab-plot/tests/snapshot_tests.rs`.
+
+## Previous work: Wave 0 Task L4: Layout Regression Gate (Auto)
+
+- **Branch `task/l4-layout-regression-gate`** (Merged in PR #53, commit `a35d047`):
+  - Defined `LayoutSnapshotManifest`, `ResolutionSnapshot`, and `PanelSnapshot` structures with serialization in `apps/desktop/src/layout_contract.rs`.
+  - Added `docs/snapshots/layout-geometry.json` storing approved canonical panel rects across 900×600, 1280×800, and 1920×1080.
+  - Implemented `verify_snapshot_integrity` and `compare_snapshots` asserting per-panel minimum floors, containment within container bounds, and pairwise non-overlapping geometry.
+  - Added unit test `layout_snapshot_matches_canonical_and_satisfies_minimums` comparing live layout against canonical snapshot (with `UPDATE_LAYOUT_SNAPSHOTS=1` regeneration support).
+  - Added negative unit tests:
+    - `layout_snapshot_negative_test_fails_when_panel_leaves_minimum_rect`: Proves check fails when a panel leaves its declared minimum rect.
+    - `layout_snapshot_negative_test_detects_geometry_drift`: Proves check fails on unapproved geometric rect drift.
+  - Implemented `scripts/check_layout_gate.py` (with `--self-test` coverage) verifying snapshot integrity and ensuring modifications require explicit approval rationale (`[layout-approved]`).
+  - Integrated `Layout Regression Gate` into `.github/workflows/ci.yml`, `scripts/verify.ps1` (Step 11), and `scripts/verify.sh` (Step 8).
+
+## Previous work: Wave 0 Task L3: Responsive Layout Fixes
+
+- **Branch `task/l3-responsive-layout-fixes`** (Merged in PR #52, commit `fe235b4`):
+  - Responsive split clamping in `apps/desktop/src/dock.rs` (`min_width`, `min_height`, `split_h_sizes`, `split_v_sizes`).
+  - Kept standard dock preset intact while guaranteeing panel minimums across all supported sizes: 900×600, 1280×800, and 1920×1080.
+  - Responsive global search box in `apps/desktop/src/app.rs` with clamped width and dynamic hint text.
+  - Cleaned bracket prefixes `[D]`, `[E]` from tab headers, drag preview chips, and View menu checkboxes.
+  - Added automated test `three_size_geometry_panels_satisfy_bounds_and_no_overlaps` in `apps/desktop/src/layout_contract.rs`.
+  - Refreshed real-window captures at all 3 supported sizes in `docs/screenshots/l3/`.
+
+- **Branch `task/l2-layout-probe-checks`** (Merged in PR #51, commit `5fb3c49`):
+  - Implemented `LayoutProbe` and `check_layout_full` for structured violation reporting.
+  - Added pure read-only `DockNode::collect_leaf_rects` and `DockTree::collect_panel_rects`.
+  - Added `PanelClip` C1 container check preventing child paint bleed into neighbors.
+  - Added `PANEL_MIN` table and verified all 7 rows below and at/above threshold.
+  - Implemented `run_size_sweep` and `generate_capture_report` for L-C size sweep evaluating 900×600, 1280×800, and 1920×1080.
+  - Implemented `check_mutation` verifying L-E element mutation in all 4 quadrant directions.
+
+## Previous work: Wave 0 Task L1: Layout Audit (Read-Only)
+
+- **Branch `task/l1-layout-audit`** (Merged in PR #50, commit `6793ca1`):
+  - Desktop layout contract audit against rules C1–C12.
+  - Real-window captures at supported sizes: 900×600, 1280×800, 1920×1080.
+  - Comprehensive C1–C12 verdict table in `docs/layout-audit.md`.
+
+## Previous work: Wave 0 Task H1: Repository Hygiene & Truth Audit
+
+- **Branch `task/h1-hygiene-truth-audit`** (Merged in PR #49, commit `4950614`):
+  - Zero personal paths or secrets across all tracked files.
+  - Test manifest synchronized with workspace count (599 named tests).
+  - Synchronized `README.md` test counter claim to 599.
+  - Integrated `scripts/check_docs.py` into `scripts/verify.ps1` (Step 10) and `scripts/verify.sh` (Step 7).
+
+## Previous work: Milestones M11 & M12: C Code Generation & Workflow Polish
 
 - **Branch `feat/m11-m12-codegen-workflow`**: Implements ISO C99 allocation-free code generation, MNA linear solver in C, parameter sweep engine, multi-level undo/redo, simulation cancellation, and release notes.
 - **Milestone M11 (ISO C99 Code Generation)**:

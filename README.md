@@ -47,7 +47,7 @@ MatRust Studio is architected as a modular Cargo workspace decoupling the core n
 
 ## Verification & Test Suite
 
-The workspace test count is **503** (same names under `--all-features` and `--no-default-features`). Every test name is recorded in `docs/test-manifest.txt`, and CI fails if the real total differs from that manifest.
+The workspace test count is **623** (same names under `--all-features` and `--no-default-features`). Every test name is recorded in `docs/test-manifest.txt`, and CI fails if the real total differs from that manifest.
 
 ```bash
 cargo test --workspace
@@ -81,6 +81,14 @@ cargo run -p mlapp-cli -- check-compat app.mlapp
 cargo run -p mlapp-cli -- run app.mlapp
 cargo run -p mlapp-cli -- run --gui app.mlapp
 ```
+
+### Running the Desktop IDE (`matrust_studio`)
+```bash
+cargo run --release -p matrust_studio
+```
+
+> [!NOTE]
+> **Windows ARM64 with the gnullvm toolchain**: run via `cargo run --release -p matrust_studio`, or copy `libunwind.dll` from the toolchain bin directory next to the exe. CI builds on x64 Windows with the MSVC toolchain and does not need this DLL.
 
 ### Inspect Simulink Model (`.slx`)
 ```bash

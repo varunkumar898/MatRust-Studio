@@ -1,0 +1,17 @@
+﻿Function: pwelch
+Category: Signal Processing
+Test expression: x = randn(1, 100); [pxx, f] = pwelch(x); disp(size(pxx))
+Expected result: Power spectral density vector
+Actual stdout:
+     129     1
+ans =
+
+   []
+
+Actual stderr:
+
+Exit code: 0
+Duration: 82ms
+Status: EXISTS-WORKS
+Oracle / tolerance: Welch's averaged modified periodogram spectral estimate
+Notes: Executed successfully and produced expected output

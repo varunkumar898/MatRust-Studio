@@ -17,6 +17,8 @@ pub enum PanelId {
     History,
     Help,
     AddOns,
+    MathGallery,
+    // Added CentralWorkspace identifier for grouping central panels.
     BlockDiagram,
 }
 
@@ -31,6 +33,7 @@ impl PanelId {
             PanelId::History => "Command History",
             PanelId::Help => "Help & Documentation",
             PanelId::AddOns => "Add-On Explorer",
+            PanelId::MathGallery => "Math Gallery",
             PanelId::BlockDiagram => "Block Diagram Editor",
         }
     }
@@ -45,6 +48,7 @@ impl PanelId {
             PanelId::History => "[H]",
             PanelId::Help => "[?]",
             PanelId::AddOns => "[A]",
+            PanelId::MathGallery => "[M]",
             PanelId::BlockDiagram => "[B]",
         }
     }
@@ -144,6 +148,145 @@ impl DockNode {
                 right_or_bottom,
                 ..
             } => left_or_top.remove_panel(panel) || right_or_bottom.remove_panel(panel),
+        }
+    }
+
+    /// Minimum width floor aggregated across active tabs and subtrees.
+    pub fn min_width(&self) -> f32 {
+        match self {
+            DockNode::Leaf { tabs, active_tab } => {
+                if let Some(&panel) = tabs.get(*active_tab) {
+                    crate::layout_contract::panel_min(panel).0
+                } else {
+                    0.0
+                }
+            }
+            DockNode::Split {
+                orientation,
+                left_or_top,
+                right_or_bottom,
+                ..
+            } => match orientation {
+                SplitOrientation::Horizontal => {
+                    left_or_top.min_width() + 5.0 + right_or_bottom.min_width()
+                }
+                SplitOrientation::Vertical => {
+                    left_or_top.min_width().max(right_or_bottom.min_width())
+                }
+            },
+        }
+    }
+
+    /// Minimum height floor aggregated across active tabs and subtrees.
+    pub fn min_height(&self) -> f32 {
+        match self {
+            DockNode::Leaf { tabs, active_tab } => {
+                if let Some(&panel) = tabs.get(*active_tab) {
+                    crate::layout_contract::panel_min(panel).1
+                } else {
+                    0.0
+                }
+            }
+            DockNode::Split {
+                orientation,
+                left_or_top,
+                right_or_bottom,
+                ..
+            } => match orientation {
+                SplitOrientation::Horizontal => {
+                    left_or_top.min_height().max(right_or_bottom.min_height())
+                }
+                SplitOrientation::Vertical => {
+                    left_or_top.min_height() + 5.0 + right_or_bottom.min_height()
+                }
+            },
+        }
+    }
+
+    /// Clamped split allocation ensuring neither child collapses below its minimum width.
+    pub fn split_h_sizes(left_min: f32, right_min: f32, total_w: f32, fraction: f32) -> (f32, f32) {
+        let w_left = if total_w >= left_min + right_min {
+            let desired = (total_w * fraction).round();
+            desired.clamp(left_min, total_w - right_min)
+        } else if left_min + right_min > 0.0 {
+            (total_w * (left_min / (left_min + right_min))).round()
+        } else {
+            (total_w * fraction).round()
+        };
+        let w_right = total_w - w_left;
+        (w_left, w_right)
+    }
+
+    /// Clamped split allocation ensuring neither child collapses below its minimum height.
+    pub fn split_v_sizes(top_min: f32, bottom_min: f32, total_h: f32, fraction: f32) -> (f32, f32) {
+        let h_top = if total_h >= top_min + bottom_min {
+            let desired = (total_h * fraction).round();
+            desired.clamp(top_min, total_h - bottom_min)
+        } else if top_min + bottom_min > 0.0 {
+            (total_h * (top_min / (top_min + bottom_min))).round()
+        } else {
+            (total_h * fraction).round()
+        };
+        let h_bottom = total_h - h_top;
+        (h_top, h_bottom)
+    }
+
+    /// Read-only calculation of leaf panel rects without UI rendering.
+    pub fn collect_leaf_rects(&self, rect: Rect) -> Vec<(PanelId, Rect)> {
+        let mut out = Vec::new();
+        Self::collect_leaf_rects_rec(self, rect, &mut out);
+        out
+    }
+
+    fn collect_leaf_rects_rec(node: &DockNode, rect: Rect, out: &mut Vec<(PanelId, Rect)>) {
+        match node {
+            DockNode::Leaf { tabs, active_tab } => {
+                if let Some(&panel) = tabs.get(*active_tab) {
+                    out.push((panel, rect));
+                }
+            }
+            DockNode::Split {
+                orientation,
+                fraction,
+                left_or_top,
+                right_or_bottom,
+            } => {
+                let divider_size = 5.0_f32;
+                match orientation {
+                    SplitOrientation::Horizontal => {
+                        let total_w = (rect.width() - divider_size).max(10.0);
+                        let (w_left, w_right) = DockNode::split_h_sizes(
+                            left_or_top.min_width(),
+                            right_or_bottom.min_width(),
+                            total_w,
+                            *fraction,
+                        );
+                        let r_left = Rect::from_min_size(rect.min, vec2(w_left, rect.height()));
+                        let r_right = Rect::from_min_size(
+                            Pos2::new(rect.min.x + w_left + divider_size, rect.min.y),
+                            vec2(w_right, rect.height()),
+                        );
+                        Self::collect_leaf_rects_rec(left_or_top, r_left, out);
+                        Self::collect_leaf_rects_rec(right_or_bottom, r_right, out);
+                    }
+                    SplitOrientation::Vertical => {
+                        let total_h = (rect.height() - divider_size).max(10.0);
+                        let (h_top, h_bottom) = DockNode::split_v_sizes(
+                            left_or_top.min_height(),
+                            right_or_bottom.min_height(),
+                            total_h,
+                            *fraction,
+                        );
+                        let r_top = Rect::from_min_size(rect.min, vec2(rect.width(), h_top));
+                        let r_bottom = Rect::from_min_size(
+                            Pos2::new(rect.min.x, rect.min.y + h_top + divider_size),
+                            vec2(rect.width(), h_bottom),
+                        );
+                        Self::collect_leaf_rects_rec(left_or_top, r_top, out);
+                        Self::collect_leaf_rects_rec(right_or_bottom, r_bottom, out);
+                    }
+                }
+            }
         }
     }
 
@@ -303,20 +446,81 @@ impl DockTree {
         self.root.contains_panel(panel)
     }
 
+    /// Read-only collection of panel bounding rects across the tree.
+    pub fn collect_panel_rects(&self, rect: Rect) -> Vec<(PanelId, Rect)> {
+        self.root.collect_leaf_rects(rect)
+    }
+
+    /// Migrates any legacy MathGallery placement from the Help dock into the Editor (central) dock.
+    pub fn migrate_old_math_gallery(&mut self) -> bool {
+        // Find leaf containing Help.
+        fn find_help_leaf(node: &mut DockNode) -> Option<&mut DockNode> {
+            match node {
+                DockNode::Leaf { tabs, .. } => {
+                    if tabs.contains(&PanelId::Help) {
+                        Some(node)
+                    } else {
+                        None
+                    }
+                }
+                DockNode::Split {
+                    left_or_top,
+                    right_or_bottom,
+                    ..
+                } => find_help_leaf(left_or_top).or_else(|| find_help_leaf(right_or_bottom)),
+            }
+        }
+        // Find leaf containing Editor (the central leaf).
+        fn find_editor_leaf(node: &mut DockNode) -> Option<&mut DockNode> {
+            match node {
+                DockNode::Leaf { tabs, .. } => {
+                    if tabs.contains(&PanelId::Editor) {
+                        Some(node)
+                    } else {
+                        None
+                    }
+                }
+                DockNode::Split {
+                    left_or_top,
+                    right_or_bottom,
+                    ..
+                } => find_editor_leaf(left_or_top).or_else(|| find_editor_leaf(right_or_bottom)),
+            }
+        }
+        let mut migrated = false;
+        if let Some(DockNode::Leaf { tabs, .. }) = find_help_leaf(&mut self.root) {
+            if let Some(pos) = tabs.iter().position(|p| *p == PanelId::MathGallery) {
+                tabs.remove(pos);
+                migrated = true;
+            }
+        }
+        if migrated {
+            if let Some(DockNode::Leaf { tabs, active_tab }) = find_editor_leaf(&mut self.root) {
+                tabs.push(PanelId::MathGallery);
+                *active_tab = tabs.len() - 1;
+            }
+        }
+        migrated
+    }
+
     /// Opens a panel if not present, or brings its tab to focus if already present.
     pub fn open_panel(&mut self, panel: PanelId) {
+        if panel == PanelId::MathGallery {
+            self.migrate_old_math_gallery();
+        }
+
         if self.is_open(panel) {
             self.focus_panel(panel);
             return;
         }
 
-        // Insert into most appropriate leaf
         let target_leaf = match panel {
             PanelId::Figures | PanelId::Workspace => PanelId::Workspace,
             PanelId::CommandWindow | PanelId::History => PanelId::CommandWindow,
             PanelId::CurrentFolder => PanelId::CurrentFolder,
             PanelId::Editor | PanelId::BlockDiagram => PanelId::Editor,
             PanelId::Help | PanelId::AddOns => PanelId::Help,
+            PanelId::MathGallery => PanelId::Editor,
         };
 
         if !self.insert_tab_next_to(target_leaf, panel) {
@@ -541,7 +745,7 @@ impl DockTree {
                 painter.text(
                     chip_rect.center(),
                     egui::Align2::CENTER_CENTER,
-                    format!("{} {}", panel.icon(), panel.title()),
+                    panel.title(),
                     egui::FontId::proportional(12.0),
                     theme.text_primary,
                 );
@@ -579,8 +783,12 @@ impl DockTree {
                 match orientation {
                     SplitOrientation::Horizontal => {
                         let total_w = (rect.width() - divider_size).max(10.0);
-                        let w_left = (total_w * *fraction).round();
-                        let w_right = total_w - w_left;
+                        let (w_left, w_right) = DockNode::split_h_sizes(
+                            left_or_top.min_width(),
+                            right_or_bottom.min_width(),
+                            total_w,
+                            *fraction,
+                        );
 
                         let r_left = Rect::from_min_size(rect.min, vec2(w_left, rect.height()));
                         let r_div = Rect::from_min_size(
@@ -631,8 +839,12 @@ impl DockTree {
                     }
                     SplitOrientation::Vertical => {
                         let total_h = (rect.height() - divider_size).max(10.0);
-                        let h_top = (total_h * *fraction).round();
-                        let h_bottom = total_h - h_top;
+                        let (h_top, h_bottom) = DockNode::split_v_sizes(
+                            left_or_top.min_height(),
+                            right_or_bottom.min_height(),
+                            total_h,
+                            *fraction,
+                        );
 
                         let r_top = Rect::from_min_size(rect.min, vec2(rect.width(), h_top));
                         let r_div = Rect::from_min_size(
@@ -722,7 +934,7 @@ impl DockTree {
 
                 for (idx, &tab) in tabs.iter().enumerate() {
                     let is_active = idx == *active_tab;
-                    let tab_label = format!("{} {}", tab.icon(), tab.title());
+                    let tab_label = tab.title();
 
                     let resp = child_ui.selectable_label(
                         is_active,

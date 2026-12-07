@@ -31,60 +31,21 @@ pub fn to_svg(fig: &Figure, width: f64, height: f64) -> String {
         ));
     }
 
-    for axes in &fig.axes {
-        let subpad = pad + 20.0;
-        let sub_w = plot_w - 20.0;
-        let sub_h = plot_h - 40.0;
-        if fig.axes.len() > 1 {
-            out.push_str(&format!(
-                r#"<g id="axes-{}"><rect x="{}" y="{}" width="{}" height="{}" class="axes-bg"/>"#,
-                axes.id,
-                fmt2(subpad),
-                fmt2(60.0),
-                fmt2(sub_w),
-                fmt2(sub_h)
-            ));
-        } else {
-            out.push_str(&format!(
-                r#"<g id="axes-{}"><rect x="{}" y="{}" width="{}" height="{}" class="axes-bg"/>"#,
-                axes.id,
-                fmt2(pad),
-                fmt2(60.0),
-                fmt2(plot_w),
-                fmt2(plot_h)
-            ));
-        }
+    let is_single_default = fig.axes.len() == 1 && fig.axes[0].subplot_pos.is_none();
 
-        // Determine plot area.
-        let (px0, py0, pw, ph) = if fig.axes.len() > 1 {
-            (subpad, 60.0, sub_w, sub_h)
-        } else {
-            (pad, 60.0, plot_w, plot_h)
-        };
+    if is_single_default {
+        let axes = &fig.axes[0];
+        out.push_str(&format!(
+            r#"<g id="axes-{}"><rect x="{}" y="{}" width="{}" height="{}" class="axes-bg"/>"#,
+            axes.id,
+            fmt2(pad),
+            fmt2(60.0),
+            fmt2(plot_w),
+            fmt2(plot_h)
+        ));
 
-        // Axis limits: explicit xlim/ylim/zlim, else data bounds.
-        let db = axes.data_bounds();
-        let (x_min, x_max) = match axes.xlim {
-            Some([lo, hi]) => (lo, hi),
-            None => match db {
-                Some((xr, _, _)) => margin(xr[0], xr[1]),
-                None => (0.0, 1.0),
-            },
-        };
-        let (y_min, y_max) = match axes.ylim {
-            Some([lo, hi]) => (lo, hi),
-            None => match db {
-                Some((_, yr, _)) => margin(yr[0], yr[1]),
-                None => (0.0, 1.0),
-            },
-        };
-        let (z_min, z_max) = match axes.zlim {
-            Some([lo, hi]) => (lo, hi),
-            None => match db {
-                Some((_, _, zr)) => margin(zr[0], zr[1]),
-                None => (0.0, 1.0),
-            },
-        };
+        let (px0, py0, pw, ph) = (pad, 60.0, plot_w, plot_h);
+        let (x_min, x_max, y_min, y_max, z_min, z_max) = axis_limits(axes);
 
         let ctx = RenderContext {
             px0,
@@ -101,25 +62,100 @@ pub fn to_svg(fig: &Figure, width: f64, height: f64) -> String {
             _has_surface: axes
                 .series
                 .iter()
-                .any(|s| matches!(s, crate::Series::Surface(_))),
+                .any(|s| matches!(s, crate::Series::Surface(_) | crate::Series::Line3D(_))),
         };
 
-        // X axis line + ticks.
         if axes.grid {
             out.push_str(&grid_lines(&ctx));
         }
 
-        // Series.
         for series in &axes.series {
             out.push_str(&render_series(series, &ctx));
         }
 
-        // Colorbar (drawn after series so it sits on top).
         if let Some(cb) = &axes.colorbar {
             out.push_str(&render_colorbar(&ctx, cb));
         }
 
+        if let Some(leg) = &axes.legend {
+            out.push_str(&render_legend(&ctx, leg));
+        }
+
         out.push_str("</g>\n");
+    } else {
+        let sorted_axes = fig.deterministic_axes();
+        let total_x0 = 60.0;
+        let total_y0 = 60.0;
+        let total_w = (width - 110.0).max(10.0);
+        let total_h = (height - 110.0).max(10.0);
+        let gap_x = 60.0;
+        let gap_y = 60.0;
+
+        for (idx, axes) in sorted_axes.iter().enumerate() {
+            let (px0, py0, pw, ph) = if let Some(pos) = &axes.subplot_pos {
+                pos.compute_rect(total_x0, total_y0, total_w, total_h, gap_x, gap_y)
+            } else {
+                let n = sorted_axes.len();
+                crate::SubplotPosition::single(n, 1, idx + 1)
+                    .compute_rect(total_x0, total_y0, total_w, total_h, gap_x, gap_y)
+            };
+
+            let (x_min, x_max, y_min, y_max, z_min, z_max) = resolve_limits(axes, &fig.axes);
+
+            out.push_str(&format!(
+                r#"<g id="axes-{}"><rect x="{}" y="{}" width="{}" height="{}" class="axes-bg"/>"#,
+                axes.id,
+                fmt2(px0),
+                fmt2(py0),
+                fmt2(pw),
+                fmt2(ph)
+            ));
+
+            if !axes.title.is_empty() {
+                out.push_str(&format!(
+                    r#"<text x="{}" y="{}" class="axes-label" font-weight="bold">{}</text>"#,
+                    fmt2(px0 + pw / 2.0),
+                    fmt2(py0 - 8.0),
+                    esc(&axes.title)
+                ));
+            }
+
+            let ctx = RenderContext {
+                px0,
+                py0,
+                pw,
+                ph,
+                axes,
+                x_min,
+                x_max,
+                y_min,
+                y_max,
+                _z_min: z_min,
+                _z_max: z_max,
+                _has_surface: axes
+                    .series
+                    .iter()
+                    .any(|s| matches!(s, crate::Series::Surface(_) | crate::Series::Line3D(_))),
+            };
+
+            if axes.grid {
+                out.push_str(&grid_lines_subplot(&ctx));
+            }
+
+            for series in &axes.series {
+                out.push_str(&render_series(series, &ctx));
+            }
+
+            if let Some(cb) = &axes.colorbar {
+                out.push_str(&render_colorbar(&ctx, cb));
+            }
+
+            if let Some(leg) = &axes.legend {
+                out.push_str(&render_legend(&ctx, leg));
+            }
+
+            out.push_str("</g>\n");
+        }
     }
 
     out.push_str("</svg>");
@@ -170,9 +206,43 @@ fn style_block() -> &'static str {
 </style></defs>"#
 }
 
+/// Resolve limits, honoring shared axis links (`shared_x_with`, `shared_y_with`).
+pub fn resolve_limits(axes: &Axes, all_axes: &[Axes]) -> (f64, f64, f64, f64, f64, f64) {
+    let (mut x_min, mut x_max, mut y_min, mut y_max, z_min, z_max) = axis_limits(axes);
+    if let Some(target_id) = axes.shared_x_with {
+        if let Some(target) = all_axes.iter().find(|a| a.id == target_id) {
+            let (tx_min, tx_max, _, _, _, _) = axis_limits(target);
+            if axes.xlim.is_some() {
+                // self has explicit limits
+            } else if target.xlim.is_some() {
+                x_min = tx_min;
+                x_max = tx_max;
+            } else {
+                x_min = x_min.min(tx_min);
+                x_max = x_max.max(tx_max);
+            }
+        }
+    }
+    if let Some(target_id) = axes.shared_y_with {
+        if let Some(target) = all_axes.iter().find(|a| a.id == target_id) {
+            let (_, _, ty_min, ty_max, _, _) = axis_limits(target);
+            if axes.ylim.is_some() {
+                // self has explicit limits
+            } else if target.ylim.is_some() {
+                y_min = ty_min;
+                y_max = ty_max;
+            } else {
+                y_min = y_min.min(ty_min);
+                y_max = y_max.max(ty_max);
+            }
+        }
+    }
+    (x_min, x_max, y_min, y_max, z_min, z_max)
+}
+
 /// Resolve explicit limits or fall back to data bounds, with a small
 /// margin so points are not clipped exactly on the edge.
-fn axis_limits(axes: &Axes) -> (f64, f64, f64, f64, f64, f64) {
+pub fn axis_limits(axes: &Axes) -> (f64, f64, f64, f64, f64, f64) {
     let (x_min, x_max) = match axes.xlim {
         Some([lo, hi]) => (lo, hi),
         None => match axes.data_bounds() {
@@ -225,6 +295,38 @@ fn py(y: f64, y_min: f64, y_max: f64, origin: f64, height: f64) -> f64 {
         return origin + height / 2.0;
     }
     origin + height - ((y - y_min) / (y_max - y_min)) * height
+}
+
+/// Map data x to pixel x within the plot box, honoring axis scale (Linear or Log).
+fn map_px(x: f64, scale: crate::Scale, x_min: f64, x_max: f64, origin: f64, width: f64) -> f64 {
+    match scale {
+        crate::Scale::Linear => px(x, x_min, x_max, origin, width),
+        crate::Scale::Log => {
+            let x = if x <= 0.0 { 1e-10 } else { x };
+            let x_min = if x_min <= 0.0 { 1e-10 } else { x_min };
+            let x_max = if x_max <= x_min { x_min * 10.0 } else { x_max };
+            let lx = x.log10();
+            let lmin = x_min.log10();
+            let lmax = x_max.log10();
+            px(lx, lmin, lmax, origin, width)
+        }
+    }
+}
+
+/// Map data y to pixel y within the plot box, honoring axis scale (Linear or Log).
+fn map_py(y: f64, scale: crate::Scale, y_min: f64, y_max: f64, origin: f64, height: f64) -> f64 {
+    match scale {
+        crate::Scale::Linear => py(y, y_min, y_max, origin, height),
+        crate::Scale::Log => {
+            let y = if y <= 0.0 { 1e-10 } else { y };
+            let y_min = if y_min <= 0.0 { 1e-10 } else { y_min };
+            let y_max = if y_max <= y_min { y_min * 10.0 } else { y_max };
+            let ly = y.log10();
+            let lmin = y_min.log10();
+            let lmax = y_max.log10();
+            py(ly, lmin, lmax, origin, height)
+        }
+    }
 }
 
 /// Bundles the plot box and axis limits so render helpers take few args.
@@ -412,8 +514,22 @@ fn render_series(series: &crate::Series, ctx: &RenderContext) -> String {
             for (x, y) in l.x.iter().zip(l.y.iter()) {
                 pts.push_str(&format!(
                     "{},{} ",
-                    fmt2(px(*x, ctx.x_min, ctx.x_max, ctx.px0, ctx.pw)),
-                    fmt2(py(*y, ctx.y_min, ctx.y_max, ctx.py0, ctx.ph))
+                    fmt2(map_px(
+                        *x,
+                        ctx.axes.xscale,
+                        ctx.x_min,
+                        ctx.x_max,
+                        ctx.px0,
+                        ctx.pw
+                    )),
+                    fmt2(map_py(
+                        *y,
+                        ctx.axes.yscale,
+                        ctx.y_min,
+                        ctx.y_max,
+                        ctx.py0,
+                        ctx.ph
+                    ))
                 ));
             }
             let color = rgb255(l.color);
@@ -432,8 +548,8 @@ fn render_series(series: &crate::Series, ctx: &RenderContext) -> String {
             let color = rgb255(s.color);
             let r = fmt2((s.size / 2.0).into());
             for (x, y) in s.x.iter().zip(s.y.iter()) {
-                let cx = px(*x, ctx.x_min, ctx.x_max, ctx.px0, ctx.pw);
-                let cy = py(*y, ctx.y_min, ctx.y_max, ctx.py0, ctx.ph);
+                let cx = map_px(*x, ctx.axes.xscale, ctx.x_min, ctx.x_max, ctx.px0, ctx.pw);
+                let cy = map_py(*y, ctx.axes.yscale, ctx.y_min, ctx.y_max, ctx.py0, ctx.ph);
                 out.push_str(&format!(
                     r#"<circle class="series-scatter" fill="{}" cx="{}" cy="{}" r="{}" />"#,
                     color,
@@ -454,7 +570,7 @@ fn render_series(series: &crate::Series, ctx: &RenderContext) -> String {
             let mut out = String::new();
             for (i, (_x, y)) in b.x.iter().zip(b.y.iter()).enumerate() {
                 let bx = ctx.px0 + (i as f64 + 0.15) / n * ctx.pw;
-                let by = py(*y, ctx.y_min, ctx.y_max, ctx.py0, ctx.ph);
+                let by = map_py(*y, ctx.axes.yscale, ctx.y_min, ctx.y_max, ctx.py0, ctx.ph);
                 let top = ctx.py0 + ctx.ph;
                 out.push_str(&format!(
                     r#"<rect class="series-bar" fill="{}" x="{}" y="{}" width="{}" height="{}" />"#,
@@ -508,7 +624,45 @@ fn render_series(series: &crate::Series, ctx: &RenderContext) -> String {
             out
         }
         crate::Series::Surface(s) => render_surface(s, ctx),
+        crate::Series::Line3D(l) => render_line3d(l, ctx),
     }
+}
+
+/// Render a 3D line trajectory projected into 2D canvas coordinates.
+fn render_line3d(l: &crate::Line3D, ctx: &RenderContext) -> String {
+    if l.x.len() < 2 {
+        return String::new();
+    }
+    let (x_min, x_max, y_min, y_max, z_min, z_max) = axis_limits(ctx.axes);
+    let mut pts_str = String::new();
+    let n = l.x.len().min(l.y.len()).min(l.z.len());
+    for i in 0..n {
+        let p = project3d(
+            l.x[i],
+            l.y[i],
+            l.z[i],
+            x_min,
+            x_max,
+            y_min,
+            y_max,
+            z_min,
+            z_max,
+            &ctx.axes.camera,
+            ctx.px0,
+            ctx.pw,
+            ctx.ph,
+        );
+        if i > 0 {
+            pts_str.push(' ');
+        }
+        pts_str.push_str(&format!("{},{}", fmt2(p.sx), fmt2(p.sy)));
+    }
+    format!(
+        r#"<polyline class="series-line" fill="none" stroke="{}" stroke-width="{}" points="{}" />"#,
+        rgb255(l.color),
+        l.width,
+        pts_str
+    )
 }
 
 /// Render a surface series as a mesh of quads with painter's-algorithm
@@ -634,13 +788,123 @@ fn rgb255(c: [f32; 4]) -> String {
     format!("#{:02x}{:02x}{:02x}", r, g, b)
 }
 
+/// Generate decade ticks for log scale between lo and hi.
+pub fn log_ticks(lo: f64, hi: f64) -> Vec<f64> {
+    let lo = if lo <= 0.0 { 1e-10 } else { lo };
+    let hi = if hi <= lo { lo * 10.0 } else { hi };
+    let start_exp = lo.log10().floor() as i32;
+    let end_exp = hi.log10().ceil() as i32;
+    let mut ticks = Vec::new();
+    for exp in start_exp..=end_exp {
+        let val = 10f64.powi(exp);
+        if val >= lo * 0.999 && val <= hi * 1.001 {
+            ticks.push(val);
+        }
+    }
+    if ticks.is_empty() {
+        ticks.push(lo);
+        ticks.push(hi);
+    }
+    ticks
+}
+
+fn series_name_and_color(s: &crate::Series) -> (&str, [f32; 4]) {
+    match s {
+        crate::Series::Line(l) => (l.name.as_str(), l.color),
+        crate::Series::Scatter(s) => (s.name.as_str(), s.color),
+        crate::Series::Bar(b) => (b.name.as_str(), b.color),
+        crate::Series::Histogram(h) => (h.name.as_str(), h.color),
+        crate::Series::Surface(s) => (s.name.as_str(), s.color),
+        crate::Series::Line3D(l) => (l.name.as_str(), l.color),
+    }
+}
+
+/// Render a legend box describing the series in the axes.
+fn render_legend(ctx: &RenderContext, leg: &crate::Legend) -> String {
+    if ctx.axes.series.is_empty() {
+        return String::new();
+    }
+
+    let n = ctx.axes.series.len();
+    let row_h = 16.0;
+    let pad_y = 6.0;
+    let box_h = pad_y * 2.0 + (n as f64) * row_h;
+
+    let max_len = ctx
+        .axes
+        .series
+        .iter()
+        .map(|s| series_name_and_color(s).0.len())
+        .max()
+        .unwrap_or(0);
+    let box_w = (40.0 + (max_len as f64) * 7.0).max(65.0).min(ctx.pw * 0.8);
+
+    let margin = 8.0;
+    let (bx, by) = match leg.location {
+        crate::LegendLocation::NorthEast => (ctx.px0 + ctx.pw - box_w - margin, ctx.py0 + margin),
+        crate::LegendLocation::NorthWest => (ctx.px0 + margin, ctx.py0 + margin),
+        crate::LegendLocation::SouthEast => (
+            ctx.px0 + ctx.pw - box_w - margin,
+            ctx.py0 + ctx.ph - box_h - margin,
+        ),
+        crate::LegendLocation::SouthWest => (ctx.px0 + margin, ctx.py0 + ctx.ph - box_h - margin),
+    };
+
+    let mut out = String::new();
+    out.push_str(&format!(
+        r#"<rect class="legend" x="{}" y="{}" width="{}" height="{}" rx="2" ry="2" />"#,
+        fmt2(bx),
+        fmt2(by),
+        fmt2(box_w),
+        fmt2(box_h)
+    ));
+
+    for (i, s) in ctx.axes.series.iter().enumerate() {
+        let (name, color_f) = series_name_and_color(s);
+        let color = rgb255(color_f);
+        let item_y = by + pad_y + (i as f64 + 0.7) * row_h;
+        let swatch_y = by + pad_y + (i as f64 + 0.5) * row_h;
+
+        out.push_str(&format!(
+            r#"<line x1="{}" y1="{}" x2="{}" y2="{}" stroke="{}" stroke-width="2" />"#,
+            fmt2(bx + 8.0),
+            fmt2(swatch_y),
+            fmt2(bx + 22.0),
+            fmt2(swatch_y),
+            color
+        ));
+        out.push_str(&format!(
+            r#"<text x="{}" y="{}" class="legend-text">{}</text>"#,
+            fmt2(bx + 26.0),
+            fmt2(item_y),
+            esc(name)
+        ));
+    }
+
+    out
+}
+
 /// Render grid lines for 2D view.
 fn grid_lines(ctx: &RenderContext) -> String {
     let mut out = String::new();
-    let xticks = crate::ticks::nice_ticks(ctx.x_min, ctx.x_max, 6);
-    let yticks = crate::ticks::nice_ticks(ctx.y_min, ctx.y_max, 5);
+    let xticks = if let Some(custom) = &ctx.axes.xticks {
+        custom.clone()
+    } else if ctx.axes.xscale == crate::Scale::Log {
+        log_ticks(ctx.x_min, ctx.x_max)
+    } else {
+        crate::ticks::nice_ticks(ctx.x_min, ctx.x_max, 6)
+    };
+
+    let yticks = if let Some(custom) = &ctx.axes.yticks {
+        custom.clone()
+    } else if ctx.axes.yscale == crate::Scale::Log {
+        log_ticks(ctx.y_min, ctx.y_max)
+    } else {
+        crate::ticks::nice_ticks(ctx.y_min, ctx.y_max, 5)
+    };
+
     for tx in &xticks {
-        let x = px(*tx, ctx.x_min, ctx.x_max, ctx.px0, ctx.pw);
+        let x = map_px(*tx, ctx.axes.xscale, ctx.x_min, ctx.x_max, ctx.px0, ctx.pw);
         out.push_str(&format!(
             r#"<line class="grid-line" x1="{}" y1="{}" x2="{}" y2="{}" />"#,
             fmt2(x),
@@ -650,7 +914,7 @@ fn grid_lines(ctx: &RenderContext) -> String {
         ));
     }
     for ty in &yticks {
-        let y = py(*ty, ctx.y_min, ctx.y_max, ctx.py0, ctx.ph);
+        let y = map_py(*ty, ctx.axes.yscale, ctx.y_min, ctx.y_max, ctx.py0, ctx.ph);
         out.push_str(&format!(
             r#"<line class="grid-line" x1="{}" y1="{}" x2="{}" y2="{}" />"#,
             fmt2(ctx.px0),
@@ -658,6 +922,81 @@ fn grid_lines(ctx: &RenderContext) -> String {
             fmt2(ctx.px0 + ctx.pw),
             fmt2(y)
         ));
+    }
+    // Axis frame.
+    out.push_str(&format!(
+        r#"<rect x="{}" y="{}" width="{}" height="{}" class="axis-line" fill="none" />"#,
+        fmt2(ctx.px0),
+        fmt2(ctx.py0),
+        fmt2(ctx.pw),
+        fmt2(ctx.ph)
+    ));
+    out
+}
+
+/// Render grid lines for subplot 2D view, clipped within the subplot bounds
+/// to ensure non-overlapping rects with zero neighbour bleeding.
+fn grid_lines_subplot(ctx: &RenderContext) -> String {
+    let mut out = String::new();
+    let xticks = if let Some(custom) = &ctx.axes.xticks {
+        custom.clone()
+    } else if ctx.axes.xscale == crate::Scale::Log {
+        log_ticks(ctx.x_min, ctx.x_max)
+    } else {
+        crate::ticks::nice_ticks(ctx.x_min, ctx.x_max, 6)
+    };
+
+    let yticks = if let Some(custom) = &ctx.axes.yticks {
+        custom.clone()
+    } else if ctx.axes.yscale == crate::Scale::Log {
+        log_ticks(ctx.y_min, ctx.y_max)
+    } else {
+        crate::ticks::nice_ticks(ctx.y_min, ctx.y_max, 5)
+    };
+
+    for (idx, tx) in xticks.iter().enumerate() {
+        let x = map_px(*tx, ctx.axes.xscale, ctx.x_min, ctx.x_max, ctx.px0, ctx.pw);
+        if x >= ctx.px0 - 0.01 && x <= ctx.px0 + ctx.pw + 0.01 {
+            out.push_str(&format!(
+                r#"<line class="grid-line" x1="{}" y1="{}" x2="{}" y2="{}" />"#,
+                fmt2(x),
+                fmt2(ctx.py0),
+                fmt2(x),
+                fmt2(ctx.py0 + ctx.ph)
+            ));
+            if let Some(labels) = &ctx.axes.xticklabels {
+                if let Some(lbl) = labels.get(idx) {
+                    out.push_str(&format!(
+                        r#"<text x="{}" y="{}" class="axes-label">{}</text>"#,
+                        fmt2(x),
+                        fmt2(ctx.py0 + ctx.ph + 14.0),
+                        esc(lbl)
+                    ));
+                }
+            }
+        }
+    }
+    for (idx, ty) in yticks.iter().enumerate() {
+        let y = map_py(*ty, ctx.axes.yscale, ctx.y_min, ctx.y_max, ctx.py0, ctx.ph);
+        if y >= ctx.py0 - 0.01 && y <= ctx.py0 + ctx.ph + 0.01 {
+            out.push_str(&format!(
+                r#"<line class="grid-line" x1="{}" y1="{}" x2="{}" y2="{}" />"#,
+                fmt2(ctx.px0),
+                fmt2(y),
+                fmt2(ctx.px0 + ctx.pw),
+                fmt2(y)
+            ));
+            if let Some(labels) = &ctx.axes.yticklabels {
+                if let Some(lbl) = labels.get(idx) {
+                    out.push_str(&format!(
+                        r#"<text x="{}" y="{}" class="axes-label" text-anchor="end">{}</text>"#,
+                        fmt2(ctx.px0 - 4.0),
+                        fmt2(y + 4.0),
+                        esc(lbl)
+                    ));
+                }
+            }
+        }
     }
     // Axis frame.
     out.push_str(&format!(
@@ -749,6 +1088,24 @@ mod tests {
         assert_eq!(a, b);
         assert!(a.contains("polygon"));
         assert!(a.contains("series-surface"));
+    }
+
+    #[test]
+    fn line3d_renders_deterministically() {
+        let mut fig = Figure::new(1);
+        let mut ax = Axes::new(1);
+        ax.push_series(crate::Series::Line3D(crate::Line3D::new(
+            "helix",
+            vec![1.0, 2.0, 3.0],
+            vec![2.0, 4.0, 6.0],
+            vec![3.0, 6.0, 9.0],
+        )));
+        fig.add_axes(ax);
+        let a = to_svg(&fig, 400.0, 300.0);
+        let b = to_svg(&fig, 400.0, 300.0);
+        assert_eq!(a, b);
+        assert!(a.contains("polyline"));
+        assert!(a.contains("series-line"));
     }
 
     #[test]

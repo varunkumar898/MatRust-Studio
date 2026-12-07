@@ -162,6 +162,7 @@ test_a3_find_variants_and_short_circuit: test
 test_a3_integer_types_and_saturating_arithmetic: test
 test_a3_logical_mask_assignment_errors: test
 test_a3_mixed_type_rules_and_errors: test
+test_a3_mixed_type_rules_and_errors: test
 test_a3_nd_deletion_3d_and_growth: test
 test_a3_nd_operations_cat_permute_meshgrid_reshape: test
 test_a3_nd_reductions_and_integer_preservation: test
@@ -186,6 +187,7 @@ test_anonymous_function: test
 test_app_host_session_lifecycle: test
 test_app_runtime_lifecycle_and_mutations: test
 test_array_generators: test
+test_array_growth_on_assignment: test
 test_array_growth_on_assignment: test
 test_autotest_headless_e2e_with_plot_and_label_mutation: test
 test_autotest_script_json_deserialization: test
@@ -311,6 +313,7 @@ test_diode_voltage_clipper_circuit: test
 test_direct_algebraic_loop_triggers_w_delay: test
 test_disconnected_subgraphs_run: test
 test_distorted_current_power_measurement: test
+test_divergence_and_curl_2d: test
 test_divergence_and_curl_2d: test
 test_dock_tree_help_addons_block_diagram_panels: test
 test_dock_tree_move_panel_and_tab_operations: test
@@ -477,6 +480,7 @@ test_matlab_bridge_delegation_and_unsupported_hint: test
 test_matlab_detection_functions: test
 test_matlab_oracle_conformance_suite: test
 test_matlab_value_roundtrip_all_types: test
+test_math_gallery_dock_placement_and_migration: test
 test_matmul_huge_output_is_rejected_without_allocating: test
 test_matmul_zero_dimensions_and_mismatch: test
 test_matrix_creation_and_multiplication: test

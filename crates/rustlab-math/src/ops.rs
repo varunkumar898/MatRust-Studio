@@ -117,18 +117,6 @@ pub fn matmul_2d(a: &DenseArray<f64>, b: &DenseArray<f64>) -> Result<DenseArray<
         return DenseArray::from_vec(vec![m, n], vec![0.0; total_c]);
     }
 
-    // Verify stride conversions to isize do not overflow
-    let m_isize = isize::try_from(m).map_err(|_| MathError::DimensionMismatch {
-        identifier: "MATLAB:pmaxsize",
-        shape_a: vec![m],
-        shape_b: Vec::new(),
-    })?;
-    let k_isize = isize::try_from(k_a).map_err(|_| MathError::DimensionMismatch {
-        identifier: "MATLAB:pmaxsize",
-        shape_a: vec![k_a],
-        shape_b: Vec::new(),
-    })?;
-
     // Verify input buffer lengths match dimensions
     let total_a = m
         .checked_mul(k_a)
@@ -154,10 +142,33 @@ pub fn matmul_2d(a: &DenseArray<f64>, b: &DenseArray<f64>) -> Result<DenseArray<
 
     #[cfg(feature = "matrixmultiply")]
     {
+        // Verify stride conversions to isize do not overflow. Only the
+        // matrixmultiply kernel consumes isize strides, so the check lives
+        // inside this block; the scalar fallback below never converts.
+        let m_isize = isize::try_from(m).map_err(|_| MathError::DimensionMismatch {
+            identifier: "MATLAB:pmaxsize",
+            shape_a: vec![m],
+            shape_b: Vec::new(),
+        })?;
+        let k_isize = isize::try_from(k_a).map_err(|_| MathError::DimensionMismatch {
+            identifier: "MATLAB:pmaxsize",
+            shape_a: vec![k_a],
+            shape_b: Vec::new(),
+        })?;
         let mut c_data = vec![0.0; total_c];
         let a_data = a.as_slice();
         let b_data = b.as_slice();
-        // matrixmultiply::dgemm uses column-major layout when rsa=1, csa=m, rsb=1, csb=k, rsc=1, csc=m
+        // matrixmultiply::dgemm uses column-major layout when rsa=1, csa=m, rsb=1, csb=k, rsc=1, csc=m.
+        //
+        // SAFETY: all four pointers and their lengths were checked above:
+        //   * m, k_a and n are the exact shapes of a and b;
+        //   * a.len() == m*k_a and b.len() == k_a*n (checked above);
+        //   * c_data has exactly m*n elements (total_c, bounded by the 128M
+        //     element cap above);
+        //   * m and k_a fit in isize (checked above);
+        //   * zero-sized dimensions returned before reaching this block.
+        // matrixmultiply only reads/writes within those lengths and does not
+        // retain the pointers after returning.
         unsafe {
             matrixmultiply::dgemm(
                 m,

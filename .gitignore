@@ -1,4 +1,6 @@
-/target
+target/
+**/target/
+fuzz/target/
 **/*.rs.bk
 *.mat_tmp
 re/targets/*.exe
@@ -8,6 +10,9 @@ re/targets/*.exe
 .env.*
 *.pem
 *.key
+.agent-lock
+target-*/
+.privacy-denylist
 
 # IDE and editor files
 .idea/
@@ -22,6 +27,21 @@ re/targets/*.exe
 Thumbs.db
 ehthumbs.db
 
-# Logs: ignore root and temporary logs, but track formal verify logs
+# Logs
 *.log
-!docs/verify-logs/*.log
+build_*.log
+mylog.txt
+now.txt
+docs/verify-logs/
+
+# Python artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.pyd
+*.so
+*.dylib
+*.egg-info/
+dist/
+build/
+.pytest_cache/

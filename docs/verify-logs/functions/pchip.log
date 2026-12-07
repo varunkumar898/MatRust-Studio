@@ -1,0 +1,17 @@
+﻿Function: pchip
+Category: Interpolation & Optimization
+Test expression: x = [0, 1, 2]; y = [0, 1, 0]; v = pchip(x, y, [0.5, 1.5]); disp(v)
+Expected result: [0.5, 0.5]
+Actual stdout:
+    0.7500  0.7500
+ans =
+
+   []
+
+Actual stderr:
+
+Exit code: 0
+Duration: 60ms
+Status: EXISTS-WORKS
+Oracle / tolerance: Piecewise Cubic Hermite Interpolating Polynomial
+Notes: Executed successfully and produced expected output

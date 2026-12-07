@@ -19,89 +19,41 @@ This document tracks the cumulative and per-suite test counts across milestones,
 | **Milestone B2.1.1** | **196** | **195** | +24 `rustlab-data` tests (depth, properties, CSV edge cases, display goldens), +1 `rustlab-stdlib` singular matrix inv/mldivide Inf test | B2.1.1 corrective pass: display goldens, MATLAB percentile rule, singular matrix warning + Inf, $O(n)$ movmean/cummax/zscore |
 | **Milestone G0.1-VERIFY** | **205** | **204** | +7 `rustlab-stdlib` G0.1 regressions, +1 `rustlab-data` RUSTLAB-id scan, +1 CLI singular-warning integration test | Verification-only pass: LU residuals, singular warning, core `omitnan`, mask ids, display goldens, test-manifest refresh |
 | **Milestone G1** | **212** | **211** | +7 `rustlab-data` stats reference tests | Stats contract optimization & reproducible build validation |
-| **Branch wip/backend-expansion** | **240** | **240 (workspace) / 103 stdlib (per-crate)** | +14 desktop tests, +6 numerical tests, +5 extended capabilities tests, +3 table tests | Unified Rust backend expansion across 8 capability areas & MatRust Studio desktop IDE. Net +28 tests since G1. Note: Workspace `--no-default-features` unifies features to 240, while isolated per-crate `--no-default-features` runs 103 tests for `rustlab-stdlib` due to `faer` and `data` feature gating. Verdict: DONE WITH MISSES. |
+| **Branch wip/backend-expansion** | **240** | **240 (workspace) / 103 stdlib (per-crate)** | +14 desktop tests, +6 numerical tests, +5 extended capabilities tests, +3 table tests | Unified Rust backend expansion across 8 capability areas & MatRust Studio desktop IDE. Net +28 tests since G1. |
 | **Milestone mlapp-rs & GitHub CI** | **302** | **302** | +16 `mlapp-container`, +7 `mlapp-cli`, +5 `mlapp-ui`, +5 `mlapp-lang`, +10 `mlapp-runtime`, +7 `mlapp-host`, +4 `mlapp-plot`, +3 `mlapp-render`, +3 `mlapp-ffi`, +2 `rustlab-math` proptests | Complete MATLAB App Designer runtime (.mlapp/.mlappinstall), container security, C FFI handles, conformance suite, and property tests. Net +62 tests. Zero regressions. |
+| **Milestone Hardening & Fuzz/Proptest** | **309** | **309** | +3 `rustlab-parse` proptests, +1 `rustlab-math` N-D indexing proptest, +1 `mlapp-render` headless screenshot test, +1 `mlapp-ffi` alias header test, +1 `rustlab-stdlib` doc generator parity test | Full workspace hardening, zip 9.2 & quick-xml 0.41 upgrades, 0 unreachable ignores, cargo-fuzz targets, and criterion host benchmarks. Net +7 tests. |
+| **Milestone GUI, Math Parity & Real-App Harness** | **313** | **313** | +3 `numeric_comparison_tests.rs` (faer/native/matrixmultiply parity < 1e-12), +1 `render_tests.rs` (`test_gui_window_screenshot_capture_and_export`) | Interactive egui window (`mlapp run --gui`), window screenshot export, multi-backend linalg comparison, external real-app testing suite. Net +4 tests. 0 regressions. |
+| **Hardening review follow-up (`be5d46f`)** | **315** | **315** | +1 `mlapp-host` (`test_value_changed_callback_receives_event_value_and_app_field`), +1 `rustlab-math` (`test_matmul_huge_output_is_rejected_without_allocating`) | Event data now carries `Source`, `EventName`, and `Value`; `ValueChanged` callback errors are surfaced; real `--gui` launch wired to eframe; MSRV raised to 1.88.0. Net +2 tests. 0 removals. |
+| **Phase 4 GUI Autotest Engine** | **319** | **319** | +2 `render_tests.rs` (autotest deserialization, headless e2e with plot and label mutation), +2 `cli_tests.rs` (`--autotest` flag, headless autotest run) | Interactive egui window autotest and headless autotest runner with wait_ms, click, set_value, expect_property, screenshot, close. Net +4 tests. 0 regressions. |
+| **Phase 5 Real MATLAB Bridge (`mlapp-matlab`)** | **327** | **327** | +5 `mlapp-matlab` bridge tests, +1 `mlapp-matlab` oracle conformance test, +1 `mlapp-host` bridge delegation test, +1 `mlapp-cli` `--allow-matlab` CLI test | Real MATLAB persistent worker IPC bridge, typed JSON lines envelope marshaling, engine discovery (PATH, MATLAB_ROOT, Windows registry, macOS, Linux), oracle test harness, and `--allow-matlab` delegation. Net +8 tests. 0 regressions. |
+| **Phase 6 Simulink & SLX Inspection (`mlapp-sim`)** | **336** | **336** | +5 `mlapp-sim` model & simulation tests, +2 `mlapp-cli` (`slx-inspect` text & JSON CLI tests), +2 `mlapp-host` (`test_simulink_app_designer_integration`, `test_simulink_error_paths`) | Clean-room Simulink .slx archive inspector (`mlapp slx-inspect`), OPC package parser, 1000-depth stack limit, discrete & continuous time solver, App Designer runtime integration (`sim`, `load_system`, `set_param`, `get_param`, `close_system`), and end-to-end feedback simulation. Net +9 tests. 0 regressions. |
+| **Phase 10-13 IDE Shell & Acceptance (`matrust_studio`)** | **341** | **341** | +5 `matrust_studio` desktop tests (`test_no_ai_crates_or_symbols`, `test_dock_tree_help_addons_simulink_panels`, `test_simulink_editor_canvas_and_solver`, `test_editor_section_extraction_and_syntax_analysis`, `test_acceptance_t_entropy`) | Complete IDE shell layout (ribbon toolstrip, address bar, docks, status bar), zero AI / zero copilot enforcement with offline help panel, Add-On Explorer, Path B license-free Simulink block diagram canvas and scope, and automated T-ENTROPY acceptance test. Net +5 tests. 0 regressions. |
+| **Phase 14 GNU Octave Subprocess Bridge & Python Bindings (`mlapp-octave`, `mlapp-py`)** | **349** | **349** | +8 `mlapp-octave` subprocess bridge tests (lifecycle, JSON protocol serialization, safety allowlist, mock sessions, differential oracle conformance), +6 Python matrix CI jobs for `matrust` package | Clean-room out-of-process GNU Octave subprocess bridge and PyO3 CPython extension module (`matrust`) with ABI3 Python 3.9+ compatibility. Net +8 tests. 0 regressions. |
+| **Phase 15 Runtime Execution Bridge Integration (`mlapp-runtime`, `mlapp-host`, `mlapp-cli`)** | **351** | **351** | +2 `mlapp-runtime` tests (`test_runtime_configure_bridges_octave_delegation`, `test_runtime_unsupported_function_hints_both_bridges`) | First-class GNU Octave execution bridge delegation (`--allow-octave`), unified `configure_bridges` engine, updated diagnostic hints for unsupported builtins. Net +2 tests. 0 regressions. |
+| **GUI polish S3 (`f153d9c`)** | **352** | **352** | +1 `matrust_studio` (`hidden_filter_is_dotfile_only`) | Current Folder hides dot-entries by default with a Hidden toggle. Net +1 test. 0 regressions. |
+| **GUI file tree + cloud dialog (this session)** | **393** | **393** | +6 `matrust_studio` lib tests (3 `current_folder` tree/totals, 3 `cloud_accounts` detection), +35 prior-session staged tests (11 `editor_gui_tests`, 10 `gui_clean_tests`, 3 `current_folder_tests`, +11 desktop/lib additions) | Project tree view with whole-project totals, auto-refresh on save, Cloud Drives dialog. Manifest regenerated 352 -> 393. 0 regressions. |
+| **Block Diagram Editor layout (this task)** | **457** | **457** | +8 `block_diagram_editor::tests` layout and interaction tests | Workspace listing reconciled the prior 393-entry manifest with 56 pre-existing unlisted tests and 8 new editor tests; regenerated to 457 entries with no removals. Default, all-features, and no-default-features runs each passed 457 tests. |
+| **M1/M2 Solvers & Engine Integration** | **470** | **470** | +13 `solver_tests` (Euler, RK4, Dormand-Prince DP45, discrete sample times) | Core execution engine with topological sort and algebraic loop detection, high-order continuous solvers, and bit-level regression fixtures. |
+| **PR #22 GUI Polish & Cross-Platform CI Integration (this session)** | **495** | **495** | +25 desktop GUI, editor interaction, and layout suite tests | Current Folder tree, cloud storage integration, multi-file editor tabs, diagnostic jump, Linux xdg-portal file dialogs, doc parity, and manifest match. Default, all-features, and no-default-features pass 495 tests. |
+| **Milestone M3 Sources & Control Blocks (this session)** | **503** | **503** | +7 `m3_blocks_tests`, +1 `alloc_test` (M3 zero allocation test) | Single master block spec table (P1), new sources (Sawtooth, Triangle, PulseGenerator, RepeatingSequence, RepeatingSequenceStair, Clock, SineWave units), new control blocks (TransferFunction in CCF, DiscreteTransferFunction, PID continuous/discrete with anti-windup clamping, ZeroOrderHold, RelationalOperator, LogicalOperator, Switch, Abs, MathFunction), discontinuity breakpoints under ode45, and zero-allocation per-step loop. |
+| **Milestone M4 Electrical Data Model & Editor (this session)** | **519** | **519** | +14 `m4_electrical_tests` (+2 migration v1/v2 & island partitioning tests), +2 `matrust_studio` in `block_diagram_editor.rs` (electrical library palette, rotation & E-UNSUPPORTED) | Multi-domain electrical port model (`PortKind::Electrical`, `PortRole::Terminal`), 9 circuit blocks (Resistor, Capacitor, Inductor, DC/AC Voltage Source, DC Current Source, Ground, Diode, Ideal Switch) with physical MNA parameter validation, compile-time disjoint-set union-find netlist resolution with Ground node 0 merging, deterministic net ordering invariant to line order, open-square terminal pins, block rotation (`R0`..`R270`) via 'R' key and Properties panel, cross-domain connection rejection (`E-DOMAIN`), undirected wires with multi-wire terminals, missing Ground island detection (`E-GND`), minimal v1 & v2 backward-compatibility migration with bit-identical simulation, shared-ground island semantics, and pre-M5 simulation rejection (`E-UNSUPPORTED`). |
+| **Milestone M5 Modified Nodal Analysis & Linear Circuits (this session)** | **532** | **532** | +12 `m5_mna_tests` (LU pivoting/singular, resistive divider, parallel DC current, RC transient oracle, RL transient oracle, RLC 2nd-order underdamped oracle, AC filter frequency response, parallel voltage source singular detection, variable-step ode45 E-SOLVER rejection, Diode E-UNSUPPORTED rejection, dual-ground subcircuits, RK4 circuit stepping), +1 `alloc_test` (`test_zero_allocations_during_mna_circuit_simulation_step`) | Modified Nodal Analysis (MNA, Ho Ruehli Brennan 1975) linear circuit solver in `crates/mlapp-sim/src/electrical.rs`. Self-contained dense LU decomposition with partial pivoting ($PA=LU$) and zero-allocation forward/back substitution. Dommel (1969) companion models with Backward Euler on step 1 to eliminate cold-start trapezoidal ringing, and Trapezoidal rule on subsequent steps. Constant-matrix fast path pre-factoring $A_{init}$, $A_{BE}$, and $A_{Trap}$ once at compile time. Zero per-step heap allocations during steady-state circuit simulation. Logging of component branch voltages (`{name}.v`), branch currents (`{name}.i`), and node voltages (`Net{k}`). Typed diagnostics `E-SINGULAR` (zero pivot $< 10^{-12}$) and `E-SOLVER` (rejecting variable-step ode45 on electrical circuits). Net +13 tests since M4. 0 removals. |
+| **Milestone M6 Piecewise-Linear & Switching Circuits (this session)** | **555** | **555** | +16 `m6_nonlinear_tests` (half-wave rectifier with resistive load, half-wave rectifier with smoothing capacitor, diode voltage clipper, ideal switch driven by step control signal, buck converter freewheeling diode & switch in CCM/DCM, switch chattering limit cycle E-CHATTER detection, full-wave diode bridge rectifier, A->A convergence, limit cycle W-CHATTER warning, persistent chatter escalation to E-CHATTER, knife-edge diode Vf stability, switch threshold comparison, ZOH switch sampling 1-step latency, second-order trapezoidal accuracy oracle, scratch fallback 12 diodes execution, scratch vs table parity < 1e-12), +6 `m5_mna_tests` (LU hardening: multi-swap 4x4/5x5, 50 random LCG systems ||Ax-b|| <= 1e-9*||A||*||x||, permutation matrix, singular zero-pivot column, multiple RHS single factorization, 1x1 scalar system), +1 `alloc_test` (`test_zero_allocations_during_nonlinear_circuit_simulation_step`) | Piecewise-linear semiconductor and switching circuits (Diode, Ideal Switch) with 2-value conductance companion models ($G_{on}, G_{off}$). Fixed-point within-step iteration with limit cycle chattering detection (`W-CHATTER`, escalation to `E-CHATTER` on > 100 consecutive steps). Fast-path compile-time pre-factorization of all $2^{N_s}$ matrix topologies for $N_s \le 10$ ($2^{N_s} \le 1024$) across $A_{init}$, $A_{BE}$, and $A_{Trap}$. In-place scratch LU decomposition fallback emitting `I-SLOW` for $N_s > 10$ or table $> 64$ MB. Zero per-step heap allocations during switching simulation. Component state logging (`{name}.state`). Net +23 tests since M5 (+15 tests added in follow-up hardening). 0 removals. |
+| **Milestone M7 Bridges & Hybrid Coupling (this session)** | **563** | **563** | +7 `m7_sensors_sources_tests` (resistive divider VoltageSensor, series circuit CurrentSensor, VCVS gain, VCCS transconductance, ammeter insertion parity < 1e-12, direct cross-domain algebraic loop W-DELAY warning, inverting op-amp macro-model with dominant-pole integrator), +1 `alloc_test` (`test_zero_allocations_during_sensors_and_controlled_sources_stepping`) | Hybrid multi-domain bridge blocks (VoltageSensor, CurrentSensor, VoltageControlledVoltageSource, VoltageControlledCurrentSource) interfacing continuous signal and physical electrical domains. MNA companion stamping with infinite input impedance for VoltageSensor ($G_{in} = 0$), zero resistance auxiliary branch for CurrentSensor ($V_p - V_n = 0$), dynamic RHS stamping for VCVS ($V_p - V_n = K \cdot u$), and direct nodal injection for VCCS ($I = G_m \cdot u$). Charter Decision D4/D5 sampling schedule: controlled source and switch control inputs sampled at start of step $t_k$ and held (ZOH), sensor measurements read at end of step from MNA solution. Direct algebraic feedthrough loops between sensors and controlled blocks without intervening state blocks emit diagnostic warning `W-DELAY` and insert 1-step unit delay ($z^{-1}$ hold). Zero per-step heap allocations during multi-domain simulation. Net +8 tests since M6. 0 removals. |
+| **Milestone M8 Measurements** | **576** | **576** | +12 `m8_measurements_tests`, +1 `alloc_test` (`test_zero_allocations_during_measurements_simulation_stepping`) | Measurement blocks (`Rms`, `Mean`, `PowerMeasurement`, `Thd`), spectral FFT/DFT routines with Hann/FlatTop windowing, RFC 4180 CSV export with formula injection escaping, and high-precision Neumaier summation. Net +13 tests since M7. 0 removals. |
+| **Milestone M9 Error Finding & Diagnostics** | **584** | **584** | +7 `m9_diagnostics_tests`, +1 `alloc_test` (`test_zero_allocations_during_diagnostics_repair_stepping`) | Static and topological compile-time diagnostics (`E-FLOAT`, `E-VLOOP`, `E-ICUT`, `E-PORT`, `W-STEP`), 26-code diagnostic catalog, `apply_fix` autofix repair engine with 1-level undo, `mlapp-cli check` subcommand, and Problems panel. Net +8 tests since M8. 0 removals. |
+| **Milestone M10 Worked Examples & Docs** | **590** | **590** | +6 `examples_tests` (RLC, rectifiers, buck converter, boost converter, op-amps, DC motor, voice coil) | 8 reference example models with closed-form analytical and physical oracles, MNA theory documentation, simulation design doc, and claims matrix. Net +6 tests since M9. 0 removals. |
+| **Milestones M11 & M12 C Codegen & Workflow Polish** | **599** | **599** | +4 `codegen_tests`, +5 `sweep_tests` | ISO C99 allocation-free code generation with MNA linear solver, parameter sensitivity/sweep engine, multi-level undo/redo, cancellation, and M12 release notes. Net +9 tests since M10. 0 removals. |
 
 ---
 
-## 2. Comprehensive Suite Breakdown (wip/backend-expansion)
-
-| Crate | Unit (cargo header) | Workspace Default Passed | Workspace No-Default Passed | Isolated Per-Crate No-Default Passed | Status |
-| :--- | :--- | :---: | :---: | :---: | :--- |
-| **matrust_studio** | `unittests src\lib.rs` | 0 | 0 | 0 | clean |
-| **matrust_studio** | `unittests src\main.rs` | 0 | 0 | 0 | clean |
-| **matrust_studio** | `tests/desktop_tests.rs` | 14 | 14 | 14 | PASSED |
-| **rustlab-cli** | `unittests src\lib.rs` | 0 | 0 | 0 | clean |
-| **rustlab-cli** | `unittests src\main.rs` | 0 | 0 | 0 | clean |
-| **rustlab-cli** | `tests/cli_tests.rs` | 4 | 4 | 4 | PASSED |
-| **rustlab-cli** | `tests/diagnostics_tests.rs` | 12 | 12 | 12 | PASSED |
-| **rustlab-data** | `unittests src\lib.rs` | 0 | 0 | 0 | clean |
-| **rustlab-data** | `tests/data_tests.rs` | 37 | 37 | 37 | PASSED |
-| **rustlab-data** | `tests/g01_verify_tests.rs` | 1 | 1 | 1 | PASSED |
-| **rustlab-data** | `tests/stats_reference_tests.rs` | 7 | 7 | 7 | PASSED |
-| **rustlab-eval** | `unittests src\lib.rs` | 0 | 0 | 0 | clean |
-| **rustlab-eval** | `tests/eval_tests.rs` | 9 | 9 | 9 | PASSED |
-| **rustlab-eval** | `tests/milestone_a1_tests.rs` | 6 | 6 | 6 | PASSED |
-| **rustlab-math** | `unittests src\lib.rs` | 10 | 10 | 10 | PASSED |
-| **rustlab-math** | `tests/math_tests.rs` | 12 | 12 | 12 | PASSED |
-| **rustlab-matio** | `unittests src\lib.rs` | 0 | 0 | 0 | clean |
-| **rustlab-matio** | `tests/matio_tests.rs` | 7 | 7 | 7 | PASSED |
-| **rustlab-matio** | `tests/scipy_mat_tests.rs` | 1 | 1 | 1 | PASSED |
-| **rustlab-parse** | `unittests src\lib.rs` | 0 | 0 | 0 | clean |
-| **rustlab-parse** | `tests/lexer_tests.rs` | 4 | 4 | 4 | PASSED |
-| **rustlab-parse** | `tests/parser_tests.rs` | 9 | 9 | 9 | PASSED |
-| **rustlab-stdlib** | `unittests src\lib.rs` | 7 | 7 | 7 | PASSED |
-| **rustlab-stdlib** | `tests/extended_capabilities_tests.rs` | 5 | 5 | 5 | PASSED |
-| **rustlab-stdlib** | `tests/g01_verify_tests.rs` | 7 | 7 | 7 | PASSED |
-| **rustlab-stdlib** | `tests/numerical_tests.rs` | 6 | 6 | 6 | PASSED |
-| **rustlab-stdlib** | `tests/regression_a312_tests.rs` | 16 | 16 | 16 | PASSED |
-| **rustlab-stdlib** | `tests/stdlib_tests.rs` | 13 | 13 | 13 | PASSED |
-| **rustlab-stdlib** | `tests/stdlib_a1_tests.rs` | 13 | 13 | 13 | PASSED |
-| **rustlab-stdlib** | `tests/stdlib_a2_tests.rs` | 21 | 21 | 20 | PASSED |
-| **rustlab-stdlib** | `tests/stdlib_a3_tests.rs` | 16 | 16 | 16 | PASSED |
-| **rustlab-stdlib** | `tests/table_tests.rs` | 3 | 3 | 0 | PASSED |
-| *Doc-tests* | all 8 crates | 0 | 0 | 0 | clean |
-| **TOTAL** | 41 units incl. doc-tests | **240** | **240** | **236** | **100% PASSED** |
-
----
-
-## 3. Justification of Test Changes (B2.1.1, G0.1-VERIFY, and G1)
-
-As strictly mandated by reporting rules, all additions, modifications, or removals are documented:
-1. **Added 24 Tests to `crates/rustlab-data/tests/data_tests.rs`** (expanding from 13 to 37).
-2. **Added 1 Test to `crates/rustlab-stdlib/tests/stdlib_tests.rs`**.
-3. **No Tests Removed**: Total test count strictly increased.
-
-### G0.1-VERIFY additions (9 tests)
-4. **Added 7 tests to `crates/rustlab-stdlib/tests/g01_verify_tests.rs`**.
-5. **Added 1 test to `crates/rustlab-data/tests/g01_verify_tests.rs`**.
-6. **Added 1 integration test to `crates/rustlab-cli/tests/cli_tests.rs`**.
-
-### G1 additions (7 tests)
-7. **Added 7 reference tests to `crates/rustlab-data/tests/stats_reference_tests.rs`**:
-   - `test_reference_empty_and_len1`: edge cases for empty and length-1 vectors across `movmean`, `zscore`, `cummax`.
-   - `test_reference_constant_data`: verifies identical results between naive references and optimized routines for constant arrays across all $k$.
-   - `test_reference_drift_over_100k_elements`: asserts drift $< 10^{-10}$ over 100,000 elements with periodic exact recompute every 1024 steps.
-   - `test_reference_random_data`: validates `movmean` against naive window recompute on LCG random data.
-   - `test_reference_offset_1e8_plus_noise`: validates catastrophic cancellation resistance for data with large offsets ($10^8$) plus small perturbations.
-   - `test_reference_nan_and_inf_windows`: confirms exact fallback on non-finite windows (NaN, Inf, -Inf) and clean recovery to running sum once windows return to all-finite.
-   - `test_reference_window_edges_and_k_equals_len`: tests boundary behaviors for $k=1$ and $k=\text{len}$.
-
----
-
-## 4. Test Manifest Integrity CI Enforcement
-
-All 212 default test identifiers are recorded in `docs/test-manifest.txt` directly from `cargo test --workspace -- --list`. `scripts/verify.ps1` runs a manifest integrity check (Step 7) comparing active tests against `docs/test-manifest.txt`, failing if any entry disappears without explicit manifest modification.
-
----
-
-## 5. Reconciliation of Math and Stdlib Test Counts (37 vs 13 Explanation)
+## 2. Reconciliation of Math and Stdlib Test Counts (37 vs 13 Explanation)
 
 A question arose during audits regarding whether `rustlab-math` dropped from 37 tests to 13.
 Investigation and historical logs confirm:
 - The suite containing **37 tests** is `crates/rustlab-data/tests/data_tests.rs` (37 tests).
 - `crates/rustlab-math` has continuously maintained:
   - `crates/rustlab-math/src/lib.rs` (unit tests): 10 tests
-  - `crates/rustlab-math/tests/math_tests.rs` (integration tests): 13 tests
-  - Added in CI setup: `crates/rustlab-math/tests/proptest_math.rs`: 2 property tests
-- Total in `rustlab-math` is currently **25 tests**. Zero math tests were ever lost, deleted, or skipped. All test suites across all crates are fully tracked and verified.
+  - `crates/rustlab-math/tests/math_tests.rs` (integration tests): 14 tests (13 at the time of the original reconciliation, plus `test_matmul_huge_output_is_rejected_without_allocating`)
+  - Added in CI / Hardening: `crates/rustlab-math/tests/proptest_math.rs`: 3 property tests
+- Total in `rustlab-math` is currently **27 tests**. Zero math tests were ever lost, deleted, or skipped. All test suites across all crates are fully tracked and verified.

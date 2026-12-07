@@ -9,11 +9,18 @@ description = "Pluggable UI rendering abstraction, egui renderer backend, and he
 [dependencies]
 mlapp-ui = { path = "../mlapp-ui" }
 mlapp-host = { path = "../mlapp-host" }
+mlapp-runtime = { path = "../mlapp-runtime" }
 mlapp-plot = { path = "../mlapp-plot" }
-egui = { version = "0.31", optional = true }
+egui = { version = "0.31.1", optional = true }
+eframe = { version = "0.31.1", default-features = false, features = ["default_fonts", "glow"], optional = true }
+png = "0.18.1"
 serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
 thiserror = "2.0"
 
+[dev-dependencies]
+zip = { version = "9.2.0", default-features = false, features = ["deflate"] }
+
 [features]
-default = []
-egui-backend = ["dep:egui"]
+default = ["egui-backend"]
+egui-backend = ["dep:egui", "dep:eframe"]

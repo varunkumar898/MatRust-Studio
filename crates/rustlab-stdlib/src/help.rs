@@ -193,6 +193,13 @@ pub fn get_help_text(name: &str) -> Option<&'static str> {
              Syntax:\n\
                [X1, X2, ...] = ndgrid(x1, x2, ...)\n"
         ),
+        "peaks" => Some(
+            "PEAKS  Peaks function of two variables.\n\n\
+             Syntax:\n\
+               z = peaks\n               z = peaks(n)\n               z = peaks(x, y)\n\n\
+             Description:\
+               peaks returns peaks(49), a 49-by-49 matrix.\n               peaks(n) returns an n-by-n matrix.\n               peaks(x, y) evaluates on the grid from vectors x and y.\n"
+        ),
         "cellfun" => Some("CELLFUN  Apply function to each cell in cell array.\n\nSyntax:\n  B = cellfun(func, C)\n  B = cellfun(func, C, \"UniformOutput\", false)\n"),
         "arrayfun" => Some("ARRAYFUN  Apply function to each element of array.\n\nSyntax:\n  B = arrayfun(func, A)\n"),
         "structfun" => Some("STRUCTFUN  Apply function to each field of scalar structure.\n\nSyntax:\n  B = structfun(func, S)\n"),
@@ -1307,6 +1314,434 @@ pub fn get_help_text(name: &str) -> Option<&'static str> {
                q = jtraj(q0, q1, n)\n\n\
              Description:\n\
                q = jtraj(q0, q1, n) computes a smooth quintic polynomial trajectory between joint coordinates q0 and q1.\n"
+        ),
+        "figure" => Some(
+            "FIGURE  Create or select a figure window.\n\n\
+             Syntax:\n\
+               h = figure\n               h = figure(n)\n\n\
+             Description:\n\
+               figure creates a new figure window and returns its handle.\n               figure(n) switches to figure n and returns n.\n"
+        ),
+        "plot" => Some(
+            "PLOT  Plot 2D line data.\n\n\
+             Syntax:\n\
+               plot(x, y)\n\n\
+             Description:\
+               plot(x, y) plots y versus x as a line on the current axes.\n               Requires x and y to have the same length.\n"
+        ),
+        "plot3" => Some(
+            "PLOT3  Plot lines and points in 3-D space.\n\n\
+             Syntax:\n\
+               plot3(x, y, z)\n\n\
+             Description:\n\
+               plot3(x, y, z) plots coordinates in 3-D space connecting them with straight line segments.\n"
+        ),
+        "scatter" => Some(
+            "SCATTER  Scatter plot.\n\n\
+             Syntax:\n\
+               scatter(x, y)\n\n\
+             Description:\
+               scatter(x, y) plots y versus x as markers on the current axes.\n"
+        ),
+        "bar" => Some(
+            "BAR  Bar plot.\n\n\
+             Syntax:\
+               bar(x, y)\n\n\
+             Description:\
+               bar(x, y) plots y versus x as bars on the current axes.\n"
+        ),
+        "hist" => Some(
+            "HIST  Histogram.\n\n\
+             Syntax:\
+               hist(y)\n               hist(y, nbins)\n\n\
+             Description:\
+               hist(y) plots a histogram of y with 10 bins.\n               hist(y, nbins) uses nbins bins.\n"
+        ),
+        "hold" => Some(
+            "HOLD  Hold current axes.\n\n\
+             Syntax:\
+               hold on\n               hold off\n\n\
+             Description:\
+               hold on retains current plot data when adding new plots.\n               hold off replaces current plot data.\n"
+        ),
+        "subplot" => Some(
+            "SUBPLOT  Create axes in tiled positions.\n\n\
+             Syntax:\
+               subplot(m, n, p)\n\n\
+             Description:\
+               subplot(m, n, p) creates axes in an m-by-n grid at position p.\n"
+        ),
+        "xlabel" => Some(
+            "XLABEL  Label x-axis.\n\n\
+             Syntax:\
+               xlabel('text')\n\n\
+             Description:\
+               xlabel('text') labels the x-axis of the current axes.\n"
+        ),
+        "ylabel" => Some(
+            "YLABEL  Label y-axis.\n\n\
+             Syntax:\
+               ylabel('text')\n\n\
+             Description:\
+               ylabel('text') labels the y-axis of the current axes.\n"
+        ),
+        "title" => Some(
+            "TITLE  Set figure title.\n\n\
+             Syntax:\
+               title('text')\n\n\
+             Description:\
+               title('text') sets the title of the current figure.\n"
+        ),
+        "legend" => Some(
+            "LEGEND  Set legend location.\n\n\
+             Syntax:\
+               legend('location')\n\n\
+             Description:\
+               legend('location') sets the legend location on the current axes.\n               Location: northeast, northwest, southeast, southwest.\n"
+        ),
+        "xlim" => Some(
+            "XLIM  Set x-axis limits.\n\n\
+             Syntax:\
+               xlim([lo hi])\n\n\
+             Description:\
+               xlim([lo hi]) sets the x-axis limits of the current axes.\n"
+        ),
+        "ylim" => Some(
+            "YLIM  Set y-axis limits.\n\n\
+             Syntax:\
+               ylim([lo hi])\n\n\
+             Description:\
+               ylim([lo hi]) sets the y-axis limits of the current axes.\n"
+        ),
+        "grid" => Some(
+            "GRID  Show or hide grid.\n\n\
+             Syntax:\
+               grid on\n               grid off\n\n\
+             Description:\
+               grid on shows grid lines on the current axes.\n               grid off hides grid lines.\n"
+        ),
+        "saveas" => Some(
+            "SAVEAS  Save figure to SVG file.\n\n\
+             Syntax:\
+               saveas(filename)\n               saveas(h, filename)\n\n\
+             Description:\
+               saveas(filename) saves the current figure as SVG.\n               saveas(h, filename) saves figure h as SVG.\n"
+        ),
+        "surf" => Some(
+            "SURF  3-D surface plot.\n\n\
+             Syntax:\
+               surf(X, Y, Z)\n               surf(Z)\n\n\
+             Description:\
+               surf(X, Y, Z) plots a surface from grid matrices X, Y, Z.\n               surf(Z) uses implicit X = 1:cols(Z), Y = 1:rows(Z).\n               A colorbar is added showing the Z scale.\n"
+        ),
+        "ishhold" => Some("ishhold"),
+        "mesh" => Some("MESH  3-D wireframe mesh surface plot.\n\nSyntax:\n  mesh(X, Y, Z)\n  mesh(Z)\n"),
+        "stem" => Some("STEM  Plot discrete sequence data.\n\nSyntax:\n  stem(Y)\n  stem(X, Y)\n"),
+        "semilogx" => Some("SEMILOGX  Semilogarithmic line plot (logarithmic x-axis).\n\nSyntax:\n  semilogx(X, Y)\n"),
+        "semilogy" => Some("SEMILOGY  Semilogarithmic line plot (logarithmic y-axis).\n\nSyntax:\n  semilogy(X, Y)\n"),
+        "loglog" => Some("LOGLOG  Log-log scale line plot.\n\nSyntax:\n  loglog(X, Y)\n"),
+        "polar" => Some("POLAR  Polar coordinate plot.\n\nSyntax:\n  polar(theta, rho)\n"),
+        "polarplot" => Some("POLARPLOT  Plot lines in polar coordinates.\n\nSyntax:\n  polarplot(theta, rho)\n"),
+        "quiver" => Some("QUIVER  Quiver plot of 2-D velocity vectors.\n\nSyntax:\n  quiver(u, v)\n  quiver(x, y, u, v)\n"),
+        "contour" => Some("CONTOUR  2-D contour plot of matrix.\n\nSyntax:\n  contour(Z)\n  contour(X, Y, Z)\n"),
+        "contourf" => Some("CONTOURF  Filled 2-D contour plot.\n\nSyntax:\n  contourf(Z)\n  contourf(X, Y, Z)\n"),
+        "imagesc" => Some("IMAGESC  Display image with scaled colors.\n\nSyntax:\n  imagesc(C)\n  imagesc(x, y, C)\n"),
+        "area" => Some("AREA  Filled area 2-D plot.\n\nSyntax:\n  area(Y)\n  area(X, Y)\n"),
+        "fill" => Some("FILL  Filled 2-D polygonal region.\n\nSyntax:\n  fill(X, Y, C)\n"),
+        "comet" => Some("COMET  Comet trajectory plot.\n\nSyntax:\n  comet(x, y)\n"),
+        "colorbar" => Some("COLORBAR  Display colorbar indicating colormap scaling.\n\nSyntax:\n  colorbar\n"),
+        "colormap" => Some("COLORMAP  Set or query current axes colormap.\n\nSyntax:\n  colormap(map)\n"),
+        "shading" => Some("SHADING  Set color shading mode for surface mesh.\n\nSyntax:\n  shading flat\n  shading interp\n"),
+        "view" => Some("VIEW  Set 3-D graph camera viewpoint.\n\nSyntax:\n  view(az, el)\n"),
+        "axis" => Some("AXIS  Set axis limits and aspect ratio.\n\nSyntax:\n  axis auto\n  axis tight\n  axis equal\n  axis([xmin xmax ymin ymax])\n"),
+        "gcf" => Some(
+            "GCF  Get current figure handle.\n\n\
+             Syntax:\
+               h = gcf\n\n\
+             Description:\
+               gcf returns the handle of the current figure.\n"
+        ),
+        "gca" => Some(
+            "GCA  Get current axes handle.\n\n\
+             Syntax:\
+               h = gca\n\n\
+             Description:\
+               gca returns the handle of the current axes in the current figure.\n"
+        ),
+        "cla" => Some(
+            "CLA  Clear current axes.\n\n\
+             Syntax:\
+               cla\n\n\
+             Description:\
+               cla removes all plot series from the current axes.\n"
+        ),
+        "clf" => Some(
+            "CLF  Clear current figure.\n\n\
+             Syntax:\
+               clf\n\n\
+             Description:\
+               clf removes all axes from the current figure.\n"
+        ),
+        "close" => Some(
+            "CLOSE  Close figure(s).\n\n\
+             Syntax:\
+               close\n               close(h)\n               close all\n\n\
+             Description:\
+               close closes the current figure.\n               close(h) closes figure h.\n               close all closes all figures.\n"
+        ),
+        "zlabel" => Some(
+            "ZLABEL  Set z-axis label.\n\n\
+             Syntax:\n\
+               zlabel(txt)\n\n\
+             Description:\n\
+               zlabel(txt) sets the z-axis label on the current axes.\n"
+        ),
+        "del2" => Some(
+            "DEL2  Discrete Laplacian of array.\n\n\
+             Syntax:\n\
+               L = del2(U)\n\
+               L = del2(U, h)\n\
+               L = del2(U, hx, hy)\n\n\
+             Description:\n\
+               L = del2(U) computes a discrete approximation of Laplace's differential\n\
+               operator applied to U, defined as 1/(2*ndim) * nabla^2 U.\n"
+        ),
+        "ind2sub" => Some(
+            "IND2SUB  Multiple subscripts from linear index.\n\n\
+             Syntax:\n\
+               [I, J] = ind2sub(sz, IND)\n\
+               [I1, I2, ..., In] = ind2sub(sz, IND)\n\n\
+             Description:\n\
+               ind2sub determines the equivalent subscript values corresponding to a\n\
+               given single index into an array of size sz.\n"
+        ),
+        "sub2ind" => Some(
+            "SUB2IND  Linear index from multiple subscripts.\n\n\
+             Syntax:\n\
+               IND = sub2ind(sz, I, J)\n\
+               IND = sub2ind(sz, I1, I2, ..., In)\n\n\
+             Description:\n\
+               sub2ind determines the equivalent single index corresponding to given\n\
+               subscript values into an array of size sz.\n"
+        ),
+        "linsolve" => Some(
+            "LINSOLVE  Solve linear system of equations.\n\n\
+             Syntax:\n\
+               X = linsolve(A, B)\n\n\
+             Description:\n\
+               X = linsolve(A, B) solves the linear system A*X = B using LU factorization\n\
+               for square matrices or QR factorization for rectangular matrices.\n"
+        ),
+        "ode45" => Some(
+            "ODE45  Solve non-stiff differential equations, medium order method.\n\n\
+             Syntax:\n\
+               [t, y] = ode45(odefun, tspan, y0)\n\n\
+             Description:\n\
+               [t, y] = ode45(odefun, tspan, y0) integrates the system of differential\n\
+               equations y' = f(t,y) from time tspan(1) to tspan(end) with initial\n\
+               conditions y0 using the Dormand-Prince (4,5) pair.\n"
+        ),
+        "ode23" => Some(
+            "ODE23  Solve non-stiff differential equations, low order method.\n\n\
+             Syntax:\n\
+               [t, y] = ode23(odefun, tspan, y0)\n\n\
+             Description:\n\
+               [t, y] = ode23(odefun, tspan, y0) integrates the system of differential\n\
+               equations y' = f(t,y) from time tspan(1) to tspan(end) with initial\n\
+               conditions y0 using the Bogacki-Shampine (2,3) pair.\n"
+        ),
+        "ode15s" => Some(
+            "ODE15S  Solve stiff differential equations and DAEs, variable order method.\n\n\
+             Syntax:\n\
+               [t, y] = ode15s(odefun, tspan, y0)\n\
+               [t, y] = ode15s(odefun, tspan, y0, options)\n\n\
+             Description:\n\
+               [t, y] = ode15s(odefun, tspan, y0) integrates a system of stiff differential equations\n\
+               y' = f(t, y) using adaptive implicit numerical differentiation formulas.\n"
+        ),
+        "odeset" => Some(
+            "ODESET  Create or alter ODE options structure.\n\n\
+             Syntax:\n\
+               options = odeset()\n\
+               options = odeset('Name1', Value1, 'Name2', Value2, ...)\n\
+               options = odeset(oldopts, 'Name1', Value1, ...)\n\n\
+             Description:\n\
+               options = odeset('Name', Value, ...) creates an options structure with parameters.\n"
+        ),
+        "fzero" => Some(
+            "FZERO  Root of single-variable nonlinear function.\n\n\
+             Syntax:\n\
+               x = fzero(fun, x0)\n\
+               [x, fval] = fzero(fun, x0)\n\n\
+             Description:\n\
+               x = fzero(fun, x0) tries to find a zero of fun near x0 using Brent's method.\n"
+        ),
+        "fminsearch" => Some(
+            "FMINSEARCH  Multidimensional unconstrained nonlinear minimization (Nelder-Mead).\n\n\
+             Syntax:\n\
+               x = fminsearch(fun, x0)\n\
+               [x, fval] = fminsearch(fun, x0)\n\n\
+             Description:\n\
+               x = fminsearch(fun, x0) finds the minimum of an unconstrained multivariable\n\
+               function starting at x0 using the Nelder-Mead simplex algorithm.\n"
+        ),
+        "fminbnd" => Some(
+            "FMINBND  Find minimum of single-variable function on fixed interval.\n\n\
+             Syntax:\n\
+               x = fminbnd(fun, x1, x2)\n\
+               [x, fval] = fminbnd(fun, x1, x2)\n\n\
+             Description:\n\
+               x = fminbnd(fun, x1, x2) finds the local minimum of scalar function fun in [x1, x2].\n"
+        ),
+        "fminunc" => Some(
+            "FMINUNC  Find minimum of unconstrained multivariable function.\n\n\
+             Syntax:\n\
+               x = fminunc(fun, x0)\n\
+               [x, fval] = fminunc(fun, x0)\n\n\
+             Description:\n\
+               x = fminunc(fun, x0) finds a local minimum using BFGS quasi-Newton optimization.\n"
+        ),
+        "fsolve" => Some(
+            "FSOLVE  Solve system of nonlinear equations.\n\n\
+             Syntax:\n\
+               x = fsolve(fun, x0)\n\
+               [x, fval] = fsolve(fun, x0)\n\n\
+             Description:\n\
+               x = fsolve(fun, x0) solves F(x) = 0 using Levenberg-Marquardt.\n"
+        ),
+        "lsqnonlin" => Some(
+            "LSQNONLIN  Solve nonlinear least-squares problem.\n\n\
+             Syntax:\n\
+               x = lsqnonlin(fun, x0)\n\
+               [x, resnorm] = lsqnonlin(fun, x0)\n\n\
+             Description:\n\
+               x = lsqnonlin(fun, x0) solves min sum(F_i(x)^2) via Levenberg-Marquardt.\n"
+        ),
+        "lsqcurvefit" => Some(
+            "LSQCURVEFIT  Solve nonlinear curve-fitting problem in least-squares sense.\n\n\
+             Syntax:\n\
+               x = lsqcurvefit(fun, x0, xdata, ydata)\n\
+               [x, resnorm] = lsqcurvefit(fun, x0, xdata, ydata)\n\n\
+             Description:\n\
+               x = lsqcurvefit(fun, x0, xdata, ydata) fits nonlinear model to data.\n"
+        ),
+        "linprog" => Some(
+            "LINPROG  Solve linear programming problems.\n\n\
+             Syntax:\n\
+               x = linprog(f, A, b)\n\
+               [x, fval, exitflag] = linprog(f, A, b, Aeq, beq, lb, ub)\n\n\
+             Description:\n\
+               x = linprog(f, A, b) minimizes f'*x subject to A*x <= b via Two-Phase Simplex.\n"
+        ),
+        "optimset" => Some(
+            "OPTIMSET  Create or modify optimization options structure.\n\n\
+             Syntax:\n\
+               options = optimset('param1', value1, ...)\n\
+               options = optimset('solver_name')\n\n\
+             Description:\n\
+               options = optimset(...) creates or updates optimization parameter settings.\n"
+        ),
+        "integral" => Some(
+            "INTEGRAL  Numerically evaluate integral of function.\n\n\
+             Syntax:\n\
+               q = integral(fun, a, b)\n\n\
+             Description:\n\
+               q = integral(fun, a, b) numerically approximates the integral of function\n\
+               fun from a to b using adaptive quadrature.\n"
+        ),
+        "divergence" => Some(
+            "DIVERGENCE  Divergence of vector field.\n\n\
+             Syntax:\n\
+               div = divergence(X, Y, U, V)\n\
+               div = divergence(U, V)\n\n\
+             Description:\n\
+               div = divergence(X, Y, U, V) computes the divergence of a 2-D vector field with components U and V.\n"
+        ),
+        "curl" => Some(
+            "CURL  Curl and angular velocity of 2-D vector field.\n\n\
+             Syntax:\n\
+               [cav, vor] = curl(X, Y, U, V)\n\
+               [cav, vor] = curl(U, V)\n\n\
+             Description:\n\
+               [cav, vor] = curl(X, Y, U, V) calculates the angular velocity (cav) and vorticity (vor) of a 2-D vector field.\n"
+        ),
+        "quad" => Some(
+            "QUAD  Numerically evaluate integral, adaptive Simpson quadrature.\n\n\
+             Syntax:\n\
+               q = quad(fun, a, b)\n\n\
+             Description:\n\
+               q = quad(fun, a, b) approximates the integral of function fun from a to b.\n"
+        ),
+        "integral2" => Some(
+            "INTEGRAL2  Numerically evaluate double integral.\n\n\
+             Syntax:\n\
+               q = integral2(fun, xmin, xmax, ymin, ymax)\n\n\
+             Description:\n\
+               q = integral2(fun, xmin, xmax, ymin, ymax) evaluates double integral over planar rectangle.\n"
+        ),
+        "integral3" => Some(
+            "INTEGRAL3  Numerically evaluate triple integral.\n\n\
+             Syntax:\n\
+               q = integral3(fun, xmin, xmax, ymin, ymax, zmin, zmax)\n\n\
+             Description:\n\
+               q = integral3(fun, xmin, xmax, ymin, ymax, zmin, zmax) evaluates triple integral over rectangular cuboid.\n"
+        ),
+        "quadgk" => Some(
+            "QUADGK  Adaptive Gauss-Kronrod numerical quadrature.\n\n\
+             Syntax:\n\
+               q = quadgk(fun, a, b)\n\n\
+             Description:\n\
+               q = quadgk(fun, a, b) numerically approximates integral of fun from a to b.\n"
+        ),
+        "deconv" => Some(
+            "DECONV  Deconvolution and polynomial division.\n\n\
+             Syntax:\n\
+               [q, r] = deconv(b, a)\n\n\
+             Description:\n\
+               [q, r] = deconv(b, a) deconvolves polynomial a out of b, returning quotient q and remainder r.\n"
+        ),
+        "freqz" => Some(
+            "FREQZ  Frequency response of digital filter.\n\n\
+             Syntax:\n\
+               [h, w] = freqz(b, a, n)\n\
+               [h, w] = freqz(b, a, n, 'whole')\n\n\
+             Description:\n\
+               [h, w] = freqz(b, a, n) returns frequency response vector h and frequencies w.\n"
+        ),
+        "residue" => Some(
+            "RESIDUE  Partial fraction expansion (residues, poles, direct term).\n\n\
+             Syntax:\n\
+               [r, p, k] = residue(b, a)\n\n\
+             Description:\n\
+               [r, p, k] = residue(b, a) computes partial fraction residues r, poles p, and polynomial direct term k.\n"
+        ),
+        "spline" => Some(
+            "SPLINE  Cubic spline data interpolation.\n\n\
+             Syntax:\n\
+               yy = spline(x, y, xx)\n\n\
+             Description:\n\
+               yy = spline(x, y, xx) performs cubic spline interpolation at query values xx.\n"
+        ),
+        "pchip" => Some(
+            "PCHIP  Piecewise Cubic Hermite Interpolating Polynomial.\n\n\
+             Syntax:\n\
+               yy = pchip(x, y, xx)\n\n\
+             Description:\n\
+               yy = pchip(x, y, xx) performs shape-preserving piecewise cubic Hermite interpolation.\n"
+        ),
+        "pwelch" => Some(
+            "PWELCH  Welch's power spectral density estimate.\n\n\
+             Syntax:\n\
+               [pxx, f] = pwelch(x, window, noverlap, nfft, fs)\n\n\
+             Description:\n\
+               [pxx, f] = pwelch(x, ...) estimates power spectral density using Welch's averaged periodogram.\n"
+        ),
+        "spectrogram" => Some(
+            "SPECTROGRAM  Spectrogram using Short-Time Fourier Transform.\n\n\
+             Syntax:\n\
+               [s, f, t] = spectrogram(x, window, noverlap, nfft, fs)\n\n\
+             Description:\n\
+               [s, f, t] = spectrogram(x, ...) calculates short-time Fourier transform matrix s, frequencies f, and time centers t.\n"
         ),
         _ => None,
     }

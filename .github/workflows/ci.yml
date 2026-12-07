@@ -41,11 +41,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install Linux system dependencies for GUI / egui
+      - name: Install Linux system dependencies for GUI / egui and Octave
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libgtk-3-dev libasound2-dev libudev-dev libxkbcommon-dev libwayland-dev
+          sudo apt-get install -y libgtk-3-dev libasound2-dev libudev-dev libxkbcommon-dev libwayland-dev octave
+          octave-cli --version || true
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -96,6 +97,12 @@ jobs:
             echo "Add/remove the test from docs/test-manifest.txt with a written reason in the same commit."
             exit 1
           fi
+        shell: bash
+
+      - name: Layout Regression Gate (Wave 0 Task L4)
+        run: |
+          python3 scripts/check_layout_gate.py
+          cargo test -p matrust_studio --lib layout_contract::tests::layout_snapshot
         shell: bash
 
       - name: Upload Test Logs Artifact
@@ -202,3 +209,28 @@ jobs:
         with:
           name: geiger-report
           path: target/geiger/geiger-report.txt
+
+  python-bindings:
+    name: Python Bindings (Python ${{ matrix.python-version }} on ${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # ubuntu-latest moved to Ubuntu 26.04, where actions/setup-python no
+        # longer publishes Python 3.9 (only 22.04 and 24.04 are available).
+        # Pin the Python job to 24.04 so the 3.9 leg keeps running; the Rust
+        # build jobs stay on ubuntu-latest.
+        os: [ubuntu-24.04, windows-latest, macos-latest]
+        python-version: ["3.9", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install maturin and pytest
+        run: python -m pip install --upgrade pip maturin pytest
+      - name: Build and install matrust package
+        run: pip install .
+      - name: Run pytest test suite
+        run: pytest python/tests -v

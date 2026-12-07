@@ -1,0 +1,17 @@
+﻿Function: freqz
+Category: Signal Processing
+Test expression: b = [1]; a = [1, -0.5]; [h, w] = freqz(b, a, 4); disp(size(h))
+Expected result: [4, 1]
+Actual stdout:
+       4     1
+ans =
+
+   []
+
+Actual stderr:
+
+Exit code: 0
+Duration: 75ms
+Status: EXISTS-WORKS
+Oracle / tolerance: Frequency response of digital filter
+Notes: Executed successfully and produced expected output

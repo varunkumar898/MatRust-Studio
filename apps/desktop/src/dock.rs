@@ -17,6 +17,8 @@ pub enum PanelId {
     History,
     Help,
     AddOns,
+    MathGallery,
+    // Added CentralWorkspace identifier for grouping central panels.
     BlockDiagram,
 }
 
@@ -31,6 +33,7 @@ impl PanelId {
             PanelId::History => "Command History",
             PanelId::Help => "Help & Documentation",
             PanelId::AddOns => "Add-On Explorer",
+            PanelId::MathGallery => "Math Gallery",
             PanelId::BlockDiagram => "Block Diagram Editor",
         }
     }
@@ -45,6 +48,7 @@ impl PanelId {
             PanelId::History => "[H]",
             PanelId::Help => "[?]",
             PanelId::AddOns => "[A]",
+            PanelId::MathGallery => "[M]",
             PanelId::BlockDiagram => "[B]",
         }
     }
@@ -447,20 +451,76 @@ impl DockTree {
         self.root.collect_leaf_rects(rect)
     }
 
+    /// Migrates any legacy MathGallery placement from the Help dock into the Editor (central) dock.
+    pub fn migrate_old_math_gallery(&mut self) -> bool {
+        // Find leaf containing Help.
+        fn find_help_leaf(node: &mut DockNode) -> Option<&mut DockNode> {
+            match node {
+                DockNode::Leaf { tabs, .. } => {
+                    if tabs.contains(&PanelId::Help) {
+                        Some(node)
+                    } else {
+                        None
+                    }
+                }
+                DockNode::Split {
+                    left_or_top,
+                    right_or_bottom,
+                    ..
+                } => find_help_leaf(left_or_top).or_else(|| find_help_leaf(right_or_bottom)),
+            }
+        }
+        // Find leaf containing Editor (the central leaf).
+        fn find_editor_leaf(node: &mut DockNode) -> Option<&mut DockNode> {
+            match node {
+                DockNode::Leaf { tabs, .. } => {
+                    if tabs.contains(&PanelId::Editor) {
+                        Some(node)
+                    } else {
+                        None
+                    }
+                }
+                DockNode::Split {
+                    left_or_top,
+                    right_or_bottom,
+                    ..
+                } => find_editor_leaf(left_or_top).or_else(|| find_editor_leaf(right_or_bottom)),
+            }
+        }
+        let mut migrated = false;
+        if let Some(DockNode::Leaf { tabs, .. }) = find_help_leaf(&mut self.root) {
+            if let Some(pos) = tabs.iter().position(|p| *p == PanelId::MathGallery) {
+                tabs.remove(pos);
+                migrated = true;
+            }
+        }
+        if migrated {
+            if let Some(DockNode::Leaf { tabs, active_tab }) = find_editor_leaf(&mut self.root) {
+                tabs.push(PanelId::MathGallery);
+                *active_tab = tabs.len() - 1;
+            }
+        }
+        migrated
+    }
+
     /// Opens a panel if not present, or brings its tab to focus if already present.
     pub fn open_panel(&mut self, panel: PanelId) {
+        if panel == PanelId::MathGallery {
+            self.migrate_old_math_gallery();
+        }
+
         if self.is_open(panel) {
             self.focus_panel(panel);
             return;
         }
 
-        // Insert into most appropriate leaf
         let target_leaf = match panel {
             PanelId::Figures | PanelId::Workspace => PanelId::Workspace,
             PanelId::CommandWindow | PanelId::History => PanelId::CommandWindow,
             PanelId::CurrentFolder => PanelId::CurrentFolder,
             PanelId::Editor | PanelId::BlockDiagram => PanelId::Editor,
             PanelId::Help | PanelId::AddOns => PanelId::Help,
+            PanelId::MathGallery => PanelId::Editor,
         };
 
         if !self.insert_tab_next_to(target_leaf, panel) {

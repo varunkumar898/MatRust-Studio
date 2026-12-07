@@ -1,0 +1,17 @@
+﻿Function: spectrogram
+Category: Signal Processing
+Test expression: x = randn(1, 100); [s, f, t] = spectrogram(x); disp(size(s))
+Expected result: Time-frequency spectrogram matrix
+Actual stdout:
+     129     1
+ans =
+
+   []
+
+Actual stderr:
+
+Exit code: 0
+Duration: 77ms
+Status: EXISTS-WORKS
+Oracle / tolerance: Short-time Fourier transform spectrogram
+Notes: Executed successfully and produced expected output

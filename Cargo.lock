@@ -2130,6 +2130,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "mlapp-octave"
+version = "0.1.0"
+dependencies = [
+ "rustlab-math",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "mlapp-plot"
 version = "0.1.0"
 dependencies = [

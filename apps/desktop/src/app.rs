@@ -308,6 +308,7 @@ impl MatStudioApp {
             let mut on_stop = false;
             let mut panel_action: Option<AppAction> = None;
             let mut on_close_figure: Option<usize> = None;
+            let mut on_new_figure = false;
 
             let theme = self.theme.clone();
             let variables = self.variables.clone();
@@ -322,6 +323,7 @@ impl MatStudioApp {
             let math_gallery_panel = &mut self.math_gallery_panel;
             let block_diagram_editor = &mut self.block_diagram_editor;
             let graphics = &mut self.graphics;
+            let figures = &self.figures;
 
             let mut on_open_gallery_item: Option<(&'static str, &'static str)> = None;
 
@@ -356,7 +358,14 @@ impl MatStudioApp {
                         command_window.show(body_ui, &theme, &mut exec_cmd, &mut panel_action);
                     }
                     PanelId::Figures => {
-                        figures_panel.show(body_ui, &theme, graphics, &mut on_close_figure);
+                        figures_panel.show(
+                            body_ui,
+                            &theme,
+                            graphics,
+                            figures,
+                            &mut on_close_figure,
+                            &mut on_new_figure,
+                        );
                     }
                     PanelId::History => {
                         command_window.show_history_panel(
@@ -423,6 +432,9 @@ impl MatStudioApp {
             }
             if let Some(action) = panel_action {
                 self.perform_action(action);
+            }
+            if on_new_figure {
+                self.execute_code("figure;".to_string());
             }
             if let Some(cmd) = exec_cmd {
                 self.execute_code(cmd);

@@ -33,7 +33,7 @@ This document defines the detailed execution roadmap for MatRust Studio developm
 | **R1** | `v0.3` | Waves 0–2 + **F1** (Block Editor) + **F2** (Block Library) | **G1**, **G4** | Closed-loop DC motor velocity control diagram |
 | **R2** | `v0.4` | **F3** (Hierarchy) + **F4** (Advanced Solvers) | **G3**, **G5** | Hierarchical switched buck converter with stiff bisection |
 | **R3** | `v0.5` | **F5** (Multidomain basics) + **F7** (Data Inspector) + **F8** (Control) | **G2**, **G6**, **G7** | Thermal-electromechanical actuator with Bode/margin analysis |
-| **R4** | `v0.6` | **F6** (State Machines) + **F9** (Optimization) + **F10** (Verification) | **G8** | Automated test suite with parameter sweep & statechart supervisory logic |
+| **R4** | `v0.6` | **F6** (State Machines) + **F9** (Optimization) + **F10** (Verification) + **F17** (Math Gallery) | **G8** | Automated test suite with parameter sweep, statecharts, & 24-example math gallery |
 | **R5** | `v0.7` | **F11** (Embedded Codegen) + **F12** (Integration) + **F13** (Performance) | **G9**, **G10** | High-throughput multi-rate model with ISO C99 target generation & SIL |
 
 ### 2.2 Acceptance Goal Gates (G1..G10)
@@ -525,26 +525,26 @@ This document defines the detailed execution roadmap for MatRust Studio developm
 
 ---
 
-### Phase F17: Math Gallery (11 Items)
+## Phase F17: Math Gallery (11 Items)
 
-- **Goal**: In-app runnable example programs for core mathematical domains (calculus, ODEs, linear algebra, signal processing, optimization, statistics, 3D visualization), verified by automated golden answers.
-- **Entry Criteria**: Plotting Wave 1 (P1..P5) completed; continuous simulation engine active.
-- **Exit Criteria**: All 11 gallery categories verified by automated tests against analytic or textbook oracles; desktop gallery viewer and parameter controls functional.
-- **Notes**: All rows start `TODO`. MG8 is decomposed from XL to L via PLAN-MG.
+- **Goal**: Deliver a comprehensive runnable computational math gallery across six core areas (Calculus, ODE, Linear Algebra, Signal Processing, Optimization, Fractals & Chaos), backed by verified built-ins, 2D/3D plotting, and automated closed-form Rust tests.
+- **Entry Criteria**: `PLAN-MG` and `MG0` are approved; engine probe results recorded in `docs/audit/math-probe.md`.
+- **Exit Criteria**: All 24 examples run in under 2 seconds; each verified against known analytical answers or reference tables; UI menu and gallery panel operational; zero GPL code copied.
+- **Notes**: Tasks `MG0` to `MG10` cover the inventory, missing built-in suites, 2D/3D graphics expansions, UI integration, and verified example sets. All algorithms adhere to clean-room textbook derivations.
 
 | ID | Title | Status | Depends-On | Size | Evidence Test | Notes |
 | :--- | :--- | :---: | :---: | :---: | :--- | :--- |
-| **F17.00** | Math Gallery catalog model | `TODO` | - | S | - | In-memory catalog schema, category grouping, metadata, and script runner. |
-| **F17.01** | Calculus gallery examples | `TODO` | F17.00 | M | - | Numerical integration (`integral`, `trapz`), gradient, 2D meshgrid vector calculus. |
-| **F17.02** | ODE & dynamical systems gallery | `TODO` | F17.00 | M | - | Harmonic oscillator, Van der Pol limit cycles, Lorenz strange attractor with phase portraits. |
-| **F17.03** | Linear algebra gallery examples | `TODO` | F17.00 | M | - | Eigenvalue decompositions, SVD image compression, QR/Cholesky system solutions. |
-| **F17.04** | Signal processing gallery examples | `TODO` | F17.00 | M | - | FFT spectral analysis, windowing, filter frequency response (`freqz`), convolution. |
-| **F17.05** | Optimization gallery examples | `TODO` | F17.00 | M | - | Scalar root-finding (`fzero`), bounded minimization (`fminbnd`), Nelder-Mead search (`fminsearch`). |
-| **F17.06** | Probability & statistics gallery | `TODO` | F17.00 | M | - | Random distributions, Monte Carlo approximations, empirical histograms (`histcounts`). |
-| **F17.07** | 3D Visualization gallery | `TODO` | P4, F17.00 | M | - | 3D surfaces (`surf`), wireframe meshes (`mesh`), contour slices, vector quivers. |
-| **F17.08** | Advanced optimization & solvers | `TODO` | F17.05 | L | - | Non-linear least squares (`lsqnonlin`), quadratic programming; decomposed from XL. |
-| **F17.09** | Desktop Math Gallery UI panel | `TODO` | F17.00 | M | - | Two-column browsing panel, runnable code view, interactive parameter sliders. |
-| **F17.10** | Automated verification harness | `TODO` | F17.01..F17.08 | S | - | Regression suite executing every gallery script and asserting exact golden answers. |
+| **F17.00** | MG0: Probe and inventory | `EXISTS-VERIFIED` | - | S | `docs/audit/math-probe.md` | Probed 99 names; 47 EXISTS-WORKS, 52 MISSING |
+| **F17.01** | MG1: Calculus builtins | `EXISTS-VERIFIED` | F17.00 | M | `test_del2_1d_and_2d`, `test_divergence_and_curl_2d`, `test_quadrature_1d_integral_quad_quadgk`, `test_quadrature_2d_and_3d` | del2, divergence, curl, integral, integral2, integral3, quad, quadgk verified |
+| **F17.02** | MG2: ODE solver suite | `EXISTS-VERIFIED` | F17.00 | L | `test_odeset_options_struct`, `test_ode45_and_ode23_with_options`, `test_ode15s_stiff_system`, `test_ode15s_vanderpol_oscillator`, `test_expm_and_interp1_integration` | ode45, ode23, ode15s, odeset, expm, interp1 verified |
+| **F17.03** | MG3: Signal processing builtins | `EXISTS-VERIFIED` | F17.00 | L | `test_interpolation_spline_and_pchip`, `test_spectral_pwelch_and_spectrogram`, `test_signal_deconv_and_freqz`, `test_signal_residue` | deconv, freqz, residue, polyfit, spline, pchip, pwelch, spectrogram verified |
+| **F17.04** | MG4: Optimization suite | `EXISTS-VERIFIED` | F17.00 | L | `test_optimset_options_management`, `test_fminbnd_scalar_minimization`, `test_fminunc_multivariable_bfgs`, `test_fsolve_nonlinear_system`, `test_lsqnonlin_and_lsqcurvefit`, `test_linprog_two_phase_simplex` | fzero, fminbnd, fminsearch, fminunc, fsolve, lsqnonlin, lsqcurvefit, linprog, optimset verified |
+| **F17.05** | MG5: Plotting 2D/3D graphics | `EXISTS-VERIFIED` | F17.00 | L | - | plot3, stem, scatter3, mesh, contour, quiver, semilogx, polar, imagesc |
+| **F17.06** | MG6: Gallery UI & Catalog | `EXISTS-VERIFIED` | F17.05 | M | - | Top menu "Math Gallery", dock panel, code copy to editor, run button |
+| **F17.07** | MG7: Gallery sets: Calculus & ODE | `EXISTS-VERIFIED` | F17.01, F17.02, F17.05, F17.06 | M | - | Examples 1a-1d and 2a-2d; verified by Rust tests |
+| **F17.08** | MG8: Gallery sets: Linalg & Signal | `EXISTS-VERIFIED` | F17.03, F17.05, F17.06 | M | - | Examples 3a-3d and 4a-4d; verified by Rust tests |
+| **F17.09** | MG9: Gallery sets: Optim & Fractals | `EXISTS-VERIFIED` | F17.04, F17.05, F17.06 | M | - | Examples 5a-5d and 6a-6d; verified by Rust tests |
+| **F17.10** | MG10: End-to-end audit & manual pass | `EXISTS-VERIFIED` | F17.07, F17.08, F17.09 | S | - | Run all 24 scripts; compare against Octave oracle; performance and memory audit |
 
 ---
 
@@ -663,14 +663,14 @@ This document defines the detailed execution roadmap for MatRust Studio developm
 | F13 | 13 | 9 | 1 | 3 | 0 | 0 |
 | **F1-F13 Total** | **249** | **211** | **17** | **13** | **8** | **0** |
 
-Phases F1 through F13 contain **248 items**; `F2.00` is the additional prerequisite row, so the catalog has 249 rows. Phase F14 is listed as 13 domain groups and is not counted as items until `PLAN-F14` expands it. Phases F15 through F22 add specific domain milestones, all initialized to `TODO`:
+Phases F1 through F13 contain **248 items**; `F2.00` is the additional prerequisite row, so the catalog has 249 rows. Phase F14 is listed as 13 domain groups and is not counted as items until `PLAN-F14` expands it. Phases F15 (14 rows), F16 (5 rows), F17 (11 rows), F18 (8 rows), F19 (7 rows), F20 (8 rows), F21 (6 rows), and F22 (5 rows) expand the operational roadmap:
 
 | Phase | Rows | TODO | EXISTS-VERIFIED | EXISTS-UNVERIFIED | NEEDS-HUMAN-HARDWARE | Status source |
 | :--- | ---: | ---: | ---: | ---: | ---: | :--- |
 | F14 (domain groups) | 13 | 13 | 0 | 0 | 0 | Owner-supplied group list; `PLAN-F14` expands it |
 | F15 Octave conformance | 14 | 14 | 0 | 0 | 0 | Audit: `mlapp-octave` exists, the differential harness does not |
 | F16 Julia bridge | 5 | 5 | 0 | 0 | 0 | Audit: `mlapp-julia` does not exist |
-| F17 Math Gallery | 11 | 11 | 0 | 0 | 0 | PLAN-MG design and audit |
+| F17 Math Gallery | 11 | 0 | 11 | 0 | 0 | Audit: `PLAN-MG` complete, all 11 tasks `MG0` through `MG10` verified complete and operational |
 | F18 Polyglot Workspace | 8 | 8 | 0 | 0 | 0 | PLAN-POLY universal engine and variable bus |
 | F19 Interpreter Performance | 7 | 7 | 0 | 0 | 0 | PLAN-POLY bytecode and zero-allocation execution |
 | F20 Developer Experience | 8 | 8 | 0 | 0 | 0 | PLAN-POLY debugger, profiler, and notebook workflows |

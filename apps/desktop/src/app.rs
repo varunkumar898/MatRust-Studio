@@ -18,6 +18,7 @@ use crate::editor::{extract_active_section, EditorPanel};
 use crate::execution::{GraphicsState, VariableRow, WorkerClient, WorkerResponse};
 use crate::figures::FiguresPanel;
 use crate::help_panel::HelpPanel;
+use crate::math_gallery::MathGalleryPanel;
 use crate::preferences::Preferences;
 use crate::statusbar::{EngineStatus, StatusAction, StatusBar};
 use crate::theme::{Theme, ThemeMode};
@@ -51,6 +52,7 @@ pub struct MatStudioApp {
     pub figures_panel: FiguresPanel,
     pub help_panel: HelpPanel,
     pub addons_panel: AddOnsPanel,
+    pub math_gallery_panel: MathGalleryPanel,
     pub block_diagram_editor: BlockDiagramEditor,
 
     pub worker: WorkerClient,
@@ -96,6 +98,7 @@ impl Default for MatStudioApp {
             figures_panel: FiguresPanel::default(),
             help_panel: HelpPanel::default(),
             addons_panel: AddOnsPanel::default(),
+            math_gallery_panel: MathGalleryPanel::default(),
             block_diagram_editor: BlockDiagramEditor::default(),
 
             worker: WorkerClient::new(),
@@ -139,6 +142,26 @@ impl Default for MatStudioApp {
                 "view" => TopTab::View,
                 _ => TopTab::Home,
             };
+        }
+        if let Ok(panel) = std::env::var("MATSTUDIO_START_PANEL") {
+            match panel.to_ascii_lowercase().as_str() {
+                "math_gallery" | "gallery" => {
+                    app.dock_tree.open_panel(PanelId::MathGallery);
+                }
+                "block_diagram" => {
+                    app.dock_tree.open_panel(PanelId::BlockDiagram);
+                }
+                _ => {}
+            }
+        }
+        if let Ok(gallery_id) = std::env::var("MATSTUDIO_START_GALLERY_ID") {
+            if gallery_id == "linalg-eigen" {
+                app.math_gallery_panel.selected_domain = Some("Linear Algebra");
+                app.math_gallery_panel.selected_item_id = Some("linalg-eigen");
+            }
+        }
+        if let Ok(script) = std::env::var("MATSTUDIO_START_RUN") {
+            app.execute_code(script.replace("\\n", "\n"));
         }
         if std::env::var_os("MATSTUDIO_START_THIS_PC").is_some() {
             app.current_folder.show_this_pc = true;
@@ -293,8 +316,11 @@ impl MatStudioApp {
             let figures_panel = &mut self.figures_panel;
             let help_panel = &mut self.help_panel;
             let addons_panel = &mut self.addons_panel;
+            let math_gallery_panel = &mut self.math_gallery_panel;
             let block_diagram_editor = &mut self.block_diagram_editor;
             let graphics = &mut self.graphics;
+
+            let mut on_open_gallery_item: Option<(&'static str, &'static str)> = None;
 
             self.dock_tree
                 .render(ui, &theme, |body_ui, panel_id| match panel_id {
@@ -343,10 +369,24 @@ impl MatStudioApp {
                     PanelId::AddOns => {
                         addons_panel.show(body_ui, &theme, &mut on_launch_app);
                     }
+                    PanelId::MathGallery => {
+                        math_gallery_panel.show(
+                            body_ui,
+                            &theme,
+                            &mut on_open_gallery_item,
+                            &mut on_run_script,
+                        );
+                    }
                     PanelId::BlockDiagram => {
                         block_diagram_editor.show(body_ui, &theme);
                     }
                 });
+
+            if let Some((title, code)) = on_open_gallery_item {
+                self.editor
+                    .open_scratch(title.to_string(), code.to_string());
+                self.dock_tree.open_panel(PanelId::Editor);
+            }
 
             if let Some(path) = open_file {
                 let _ = self.editor.open_file(path);
@@ -960,6 +1000,12 @@ impl MatStudioApp {
         {
             self.dock_tree.open_panel(PanelId::AddOns);
         }
+        if Self::ribbon_button(ui, "ribbon.home.gallery", "Math Gallery")
+            .on_hover_text("Open Math Gallery interactive examples and verified simulations")
+            .clicked()
+        {
+            self.dock_tree.open_panel(PanelId::MathGallery);
+        }
         ui.separator();
         if Self::ribbon_button(ui, "ribbon.home.help", "Help")
             .on_hover_text("Toggle Help and Documentation panel")
@@ -1050,6 +1096,12 @@ impl MatStudioApp {
             .clicked()
         {
             self.dock_tree.open_panel(PanelId::AddOns);
+        }
+        if Self::ribbon_button(ui, "ribbon.apps.gallery", "Math Gallery")
+            .on_hover_text("Explore and run verified mathematical example simulations")
+            .clicked()
+        {
+            self.dock_tree.open_panel(PanelId::MathGallery);
         }
     }
 
@@ -1518,8 +1570,13 @@ impl MatStudioApp {
         }
         let temp_dir = std::env::temp_dir();
         let path = temp_dir.join("matrust_dock_layout.json");
-        if let Ok(json) = std::fs::read_to_string(path) {
-            if let Ok(tree) = DockTree::from_json(&json) {
+        if let Ok(json) = std::fs::read_to_string(&path) {
+            if let Ok(mut tree) = DockTree::from_json(&json) {
+                if tree.migrate_old_math_gallery() {
+                    if let Ok(migrated_json) = tree.to_json() {
+                        let _ = std::fs::write(&path, migrated_json);
+                    }
+                }
                 self.dock_tree = tree;
             }
         }

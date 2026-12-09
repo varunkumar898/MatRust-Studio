@@ -1,0 +1,17 @@
+﻿Function: ode45
+Category: ODE & Simulation
+Test expression: [t, y] = ode45(@(t,y) -y, [0, 1], 1); disp(abs(y(end) - exp(-1)) < 1e-3)
+Expected result: 1
+Actual stdout:
+     1
+ans =
+
+   []
+
+Actual stderr:
+
+Exit code: 0
+Duration: 135ms
+Status: EXISTS-WORKS
+Oracle / tolerance: Dormand-Prince 5(4) solver y' = -y, y(0)=1 => y(1)=exp(-1)
+Notes: Executed successfully and produced expected output

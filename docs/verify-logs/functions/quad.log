@@ -1,0 +1,17 @@
+﻿Function: quad
+Category: Calculus
+Test expression: q = quad(@(x) x.^2, 0, 1); disp(q)
+Expected result: 0.3333333333
+Actual stdout:
+    0.3333
+ans =
+
+   []
+
+Actual stderr:
+
+Exit code: 0
+Duration: 73ms
+Status: EXISTS-WORKS
+Oracle / tolerance: Adaptive Simpson quadrature on [0, 1]
+Notes: Executed successfully and produced expected output

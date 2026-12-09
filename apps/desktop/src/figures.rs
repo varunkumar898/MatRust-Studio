@@ -43,21 +43,58 @@ impl FiguresPanel {
                 for fig in &graphics.figures {
                     let is_selected = self.selected_figure_id == fig.id;
                     let tab_title = fig.title.clone();
+                    let tab_bg = if is_selected {
+                        theme.tab_active_bg
+                    } else {
+                        theme.tab_inactive_bg
+                    };
+                    let tab_fg = if is_selected {
+                        theme.tab_active_fg
+                    } else {
+                        theme.tab_inactive_fg
+                    };
+                    let tab_stroke = if is_selected {
+                        theme.accent
+                    } else {
+                        theme.border
+                    };
 
-                    let btn = ui.selectable_label(is_selected, tab_title);
-                    if btn.clicked() {
-                        self.selected_figure_id = fig.id;
-                        graphics.current_figure = Some(fig.id);
-                    }
-                    let close = ui.small_button("X").on_hover_text("Close Figure");
-                    crate::actions::AppAction::CloseFigure.register_control(
-                        ui.ctx(),
-                        close.id,
-                        close.rect,
-                    );
-                    if close.clicked() {
-                        *on_close_figure = Some(fig.id);
-                    }
+                    egui::Frame::NONE
+                        .fill(tab_bg)
+                        .stroke(egui::Stroke::new(1.0_f32, tab_stroke))
+                        .corner_radius(4.0)
+                        .inner_margin(egui::Margin::symmetric(6, 2))
+                        .show(ui, |tab_ui| {
+                            tab_ui.horizontal(|tab_ui| {
+                                tab_ui.spacing_mut().item_spacing.x = 4.0;
+                                let btn = tab_ui.add(
+                                    egui::Label::new(
+                                        egui::RichText::new(tab_title).strong().color(tab_fg),
+                                    )
+                                    .sense(egui::Sense::click()),
+                                );
+                                if btn.clicked() {
+                                    self.selected_figure_id = fig.id;
+                                    graphics.current_figure = Some(fig.id);
+                                }
+                                let close = tab_ui
+                                    .add(
+                                        egui::Button::new(
+                                            egui::RichText::new("X").small().color(tab_fg),
+                                        )
+                                        .frame(false),
+                                    )
+                                    .on_hover_text("Close Figure");
+                                crate::actions::AppAction::CloseFigure.register_control(
+                                    tab_ui.ctx(),
+                                    close.id,
+                                    close.rect,
+                                );
+                                if close.clicked() {
+                                    *on_close_figure = Some(fig.id);
+                                }
+                            });
+                        });
                 }
 
                 let new_btn = ui

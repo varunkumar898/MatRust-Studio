@@ -780,23 +780,66 @@ impl EditorPanel {
                     } else {
                         tab.title.clone()
                     };
-                    let btn = ui.selectable_label(is_active, tab_title);
-                    let _ = ui_registry::register(ui.ctx(), "editor.tab", btn.id, btn.rect);
-                    if btn.clicked() {
-                        select_idx = Some(idx);
-                    }
-                    if is_active {
-                        let close = ui.small_button("X").on_hover_text("Close tab");
-                        let _ = ui_registry::register(
-                            ui.ctx(),
-                            "editor.tab_close",
-                            close.id,
-                            close.rect,
-                        );
-                        if close.clicked() {
-                            close_tab_idx = Some(idx);
-                        }
-                    }
+                    let tab_bg = if is_active {
+                        theme.tab_active_bg
+                    } else {
+                        theme.tab_inactive_bg
+                    };
+                    let tab_fg = if is_active {
+                        theme.tab_active_fg
+                    } else {
+                        theme.tab_inactive_fg
+                    };
+                    let tab_stroke = if is_active {
+                        theme.accent
+                    } else {
+                        theme.border
+                    };
+
+                    egui::Frame::NONE
+                        .fill(tab_bg)
+                        .stroke(egui::Stroke::new(1.0_f32, tab_stroke))
+                        .corner_radius(4.0)
+                        .inner_margin(egui::Margin::symmetric(6, 2))
+                        .show(ui, |tab_ui| {
+                            tab_ui.horizontal(|tab_ui| {
+                                tab_ui.spacing_mut().item_spacing.x = 4.0;
+                                let btn = tab_ui.add(
+                                    egui::Label::new(
+                                        egui::RichText::new(tab_title).strong().color(tab_fg),
+                                    )
+                                    .sense(egui::Sense::click()),
+                                );
+                                let _ = ui_registry::register(
+                                    tab_ui.ctx(),
+                                    "editor.tab",
+                                    btn.id,
+                                    btn.rect,
+                                );
+                                if btn.clicked() {
+                                    select_idx = Some(idx);
+                                }
+                                if is_active {
+                                    let close = tab_ui
+                                        .add(
+                                            egui::Button::new(
+                                                egui::RichText::new("X").small().color(tab_fg),
+                                            )
+                                            .frame(false),
+                                        )
+                                        .on_hover_text("Close tab");
+                                    let _ = ui_registry::register(
+                                        tab_ui.ctx(),
+                                        "editor.tab_close",
+                                        close.id,
+                                        close.rect,
+                                    );
+                                    if close.clicked() {
+                                        close_tab_idx = Some(idx);
+                                    }
+                                }
+                            });
+                        });
                 }
 
                 if let Some(idx) = select_idx {

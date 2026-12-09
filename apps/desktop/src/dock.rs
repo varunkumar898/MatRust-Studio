@@ -935,35 +935,63 @@ impl DockTree {
                 for (idx, &tab) in tabs.iter().enumerate() {
                     let is_active = idx == *active_tab;
                     let tab_label = tab.title();
+                    let tab_bg = if is_active {
+                        theme.tab_active_bg
+                    } else {
+                        theme.tab_inactive_bg
+                    };
+                    let tab_fg = if is_active {
+                        theme.tab_active_fg
+                    } else {
+                        theme.tab_inactive_fg
+                    };
+                    let tab_stroke = if is_active {
+                        theme.accent
+                    } else {
+                        theme.border
+                    };
 
-                    let resp = child_ui.selectable_label(
-                        is_active,
-                        RichText::new(tab_label).strong().color(if is_active {
-                            theme.tab_active_fg
-                        } else {
-                            theme.tab_inactive_fg
-                        }),
-                    );
+                    egui::Frame::NONE
+                        .fill(tab_bg)
+                        .stroke(Stroke::new(1.0_f32, tab_stroke))
+                        .corner_radius(4.0)
+                        .inner_margin(egui::Margin::symmetric(6, 2))
+                        .show(&mut child_ui, |tab_ui| {
+                            tab_ui.horizontal(|tab_ui| {
+                                tab_ui.spacing_mut().item_spacing.x = 4.0;
+                                let resp = tab_ui.add(
+                                    egui::Label::new(
+                                        RichText::new(tab_label).strong().color(tab_fg),
+                                    )
+                                    .sense(Sense::click_and_drag()),
+                                );
 
-                    if resp.clicked() {
-                        *active_tab = idx;
-                    }
+                                if resp.clicked() {
+                                    *active_tab = idx;
+                                }
 
-                    // Drag tab to undock / move
-                    if resp.drag_started() {
-                        *dragged_tab_out = Some(tab);
-                    }
+                                // Drag tab to undock / move
+                                if resp.drag_started() {
+                                    *dragged_tab_out = Some(tab);
+                                }
 
-                    // Close button on active tab
-                    if is_active
-                        && tabs.len() > 1
-                        && child_ui
-                            .small_button("X")
-                            .on_hover_text("Close tab")
-                            .clicked()
-                    {
-                        *tab_closed = Some((my_leaf_idx, idx));
-                    }
+                                // Close button integrated inside active tab
+                                if is_active
+                                    && tabs.len() > 1
+                                    && tab_ui
+                                        .add(
+                                            egui::Button::new(
+                                                RichText::new("X").small().color(tab_fg),
+                                            )
+                                            .frame(false),
+                                        )
+                                        .on_hover_text("Close tab")
+                                        .clicked()
+                                {
+                                    *tab_closed = Some((my_leaf_idx, idx));
+                                }
+                            });
+                        });
                 }
 
                 // Check drop zone if dragging a tab over this leaf

@@ -51,7 +51,7 @@ fn fig_with(series: Vec<Series>) -> Arc<Figure> {
 
 #[test]
 fn painter_draws_2d_series_types() {
-    let x = linspace(0.0, 6.28, 64);
+    let x = linspace(0.0, std::f64::consts::TAU, 64);
     let y: Vec<f64> = x.iter().map(|v| v.sin()).collect();
     // A NaN-delimited line exercises the pen-up path (quiver/stem style).
     let mut broken_x = x.clone();

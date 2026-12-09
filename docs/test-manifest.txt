@@ -41,6 +41,7 @@ empty_figure_list_falls_back_without_panicking: test
 empty_session_snapshots_no_figures: test
 every_registered_builtin_has_docs_and_help: test
 execution_snapshots_unified_figure: test
+gallery_style_script_populates_unified_figure: test
 layout_contract::tests::c1_panel_clip_owns_child_probes: test
 layout_contract::tests::c2_all_panel_min_table_rows_exercised_at_or_above_threshold: test
 layout_contract::tests::c2_all_panel_min_table_rows_exercised_below_threshold: test
@@ -59,6 +60,7 @@ layout_contract::tests::v1_passes_when_control_inside_clip: test
 layout_contract::tests::v4_editor_at_minimum_is_clean: test
 layout_contract::tests::v4_editor_below_minimum_is_flagged: test
 layout_contract::tests::v4_panel_min_sizes_are_positive: test
+legacy_style_plot_creates_implicit_unified_figure: test
 linalg::eig_sym::tests::test_eig_sym_3x3: test
 linalg::eig_sym::tests::test_eig_sym_diagonal: test
 linalg::eig_sym::tests::test_eig_sym_known_2x2: test

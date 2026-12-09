@@ -320,6 +320,7 @@ impl Session {
         interp.register_builtin(
             "plot",
             move |args: &[Value], _| -> Result<Vec<Value>, EvalError> {
+                Self::mirror_xy(rustlab_stdlib::plot_builtins::plot_fn, args);
                 let mut g = g_plot.lock().unwrap_or_else(|e| e.into_inner());
                 let fig = g.current_figure_mut();
                 if args.is_empty() {
@@ -357,6 +358,7 @@ impl Session {
         interp.register_builtin(
             "scatter",
             move |args: &[Value], _| -> Result<Vec<Value>, EvalError> {
+                Self::mirror_xy(rustlab_stdlib::plot_builtins::scatter_fn, args);
                 let mut g = g_scatter.lock().unwrap_or_else(|e| e.into_inner());
                 let fig = g.current_figure_mut();
                 let (x, y) = if args.len() >= 2 {
@@ -384,6 +386,7 @@ impl Session {
         interp.register_builtin(
             "bar",
             move |args: &[Value], _| -> Result<Vec<Value>, EvalError> {
+                Self::mirror_xy(rustlab_stdlib::plot_builtins::bar_fn, args);
                 let mut g = g_bar.lock().unwrap_or_else(|e| e.into_inner());
                 let fig = g.current_figure_mut();
                 let (x, y) = if args.len() >= 2 {
@@ -410,6 +413,7 @@ impl Session {
         interp.register_builtin(
             "title",
             move |args: &[Value], _| -> Result<Vec<Value>, EvalError> {
+                Self::mirror(rustlab_stdlib::plot_builtins::title_fn, args);
                 if let Some(s) = args.first().and_then(Self::extract_str) {
                     let mut g = g_title.lock().unwrap_or_else(|e| e.into_inner());
                     g.current_figure_mut().title = s;
@@ -422,6 +426,7 @@ impl Session {
         interp.register_builtin(
             "xlabel",
             move |args: &[Value], _| -> Result<Vec<Value>, EvalError> {
+                Self::mirror(rustlab_stdlib::plot_builtins::xlabel_fn, args);
                 if let Some(s) = args.first().and_then(Self::extract_str) {
                     let mut g = g_xlabel.lock().unwrap_or_else(|e| e.into_inner());
                     g.current_figure_mut().current_axes_mut().x_label = s;
@@ -434,6 +439,7 @@ impl Session {
         interp.register_builtin(
             "ylabel",
             move |args: &[Value], _| -> Result<Vec<Value>, EvalError> {
+                Self::mirror(rustlab_stdlib::plot_builtins::ylabel_fn, args);
                 if let Some(s) = args.first().and_then(Self::extract_str) {
                     let mut g = g_ylabel.lock().unwrap_or_else(|e| e.into_inner());
                     g.current_figure_mut().current_axes_mut().y_label = s;
@@ -446,6 +452,7 @@ impl Session {
         interp.register_builtin(
             "grid",
             move |args: &[Value], _| -> Result<Vec<Value>, EvalError> {
+                Self::mirror(rustlab_stdlib::plot_builtins::grid_fn, args);
                 let mut g = g_grid.lock().unwrap_or_else(|e| e.into_inner());
                 let fig = g.current_figure_mut();
                 let ax = fig.current_axes_mut();
@@ -466,6 +473,7 @@ impl Session {
         interp.register_builtin(
             "figure",
             move |args: &[Value], _| -> Result<Vec<Value>, EvalError> {
+                let _ = rustlab_stdlib::plot_builtins::figure_fn(args, 0);
                 let mut g = g_figure.lock().unwrap_or_else(|e| e.into_inner());
                 let id = args
                     .first()
@@ -481,6 +489,7 @@ impl Session {
         interp.register_builtin(
             "clf",
             move |_: &[Value], _: usize| -> Result<Vec<Value>, EvalError> {
+                Self::mirror(rustlab_stdlib::plot_builtins::clf_fn, &[]);
                 let mut g = g_clf.lock().unwrap_or_else(|e| e.into_inner());
                 let fig = g.current_figure_mut();
                 fig.axes.clear();
@@ -494,6 +503,7 @@ impl Session {
         interp.register_builtin(
             "cla",
             move |_: &[Value], _: usize| -> Result<Vec<Value>, EvalError> {
+                Self::mirror(rustlab_stdlib::plot_builtins::cla_fn, &[]);
                 let mut g = g_cla.lock().unwrap_or_else(|e| e.into_inner());
                 let fig = g.current_figure_mut();
                 fig.current_axes_mut().items.clear();
@@ -505,6 +515,7 @@ impl Session {
         interp.register_builtin(
             "hold",
             move |args: &[Value], _| -> Result<Vec<Value>, EvalError> {
+                Self::mirror(rustlab_stdlib::plot_builtins::hold_fn, args);
                 let mut g = g_hold.lock().unwrap_or_else(|e| e.into_inner());
                 let fig = g.current_figure_mut();
                 let ax = fig.current_axes_mut();
@@ -521,6 +532,7 @@ impl Session {
         interp.register_builtin(
             "subplot",
             move |args: &[Value], _| -> Result<Vec<Value>, EvalError> {
+                Self::mirror(rustlab_stdlib::plot_builtins::subplot_fn, args);
                 let mut g = g_subplot.lock().unwrap_or_else(|e| e.into_inner());
                 let fig = g.current_figure_mut();
                 if args.len() == 3 {
@@ -562,6 +574,7 @@ impl Session {
         interp.register_builtin(
             "close",
             move |args: &[Value], _| -> Result<Vec<Value>, EvalError> {
+                let _ = rustlab_stdlib::plot_builtins::close_fn(args, 0);
                 let mut g = g_close.lock().unwrap_or_else(|e| e.into_inner());
                 if let Some(s) = args.first().and_then(Self::extract_str) {
                     if s == "all" {
@@ -607,6 +620,44 @@ impl Session {
             Value::String(s) => s.as_slice().first().cloned(),
             _ => None,
         }
+    }
+
+    /// Ensure the unified plot registry has a current figure, matching
+    /// MATLAB's implicit `gcf` creation on the first graphics command.
+    fn ensure_registry_figure() {
+        rustlab_plot::with_plot_state(|reg| {
+            if reg.current_figure().is_none() {
+                reg.create_figure();
+            }
+        });
+    }
+
+    /// Mirror a two-vector graphics builtin into the unified registry.
+    ///
+    /// The desktop interceptors keep updating `GraphicsState` for the legacy
+    /// painter, but the unified engine is the authority for rendering. This
+    /// adapter normalizes MATLAB's one-argument form (`plot(y)`).
+    fn mirror_xy(f: fn(&[Value], usize) -> Result<Vec<Value>, EvalError>, args: &[Value]) {
+        Self::ensure_registry_figure();
+        match args.len() {
+            0 => {}
+            1 => {
+                let y = Self::extract_vec(&args[0]);
+                let x: Vec<f64> = (1..=y.len()).map(|i| i as f64).collect();
+                let xv = Value::Double(DenseArray::from_vec_unchecked(vec![1, x.len()], x));
+                let yv = Value::Double(DenseArray::from_vec_unchecked(vec![1, y.len()], y));
+                let _ = f(&[xv, yv], 0);
+            }
+            _ => {
+                let _ = f(&args[..2], 0);
+            }
+        }
+    }
+
+    /// Mirror a single-argument graphics builtin into the unified registry.
+    fn mirror(f: fn(&[Value], usize) -> Result<Vec<Value>, EvalError>, args: &[Value]) {
+        Self::ensure_registry_figure();
+        let _ = f(args, 0);
     }
 
     /// Executes code safely with panic isolation and cancellation checking.

@@ -820,9 +820,11 @@ impl MatStudioApp {
             for (tab, label) in tabs {
                 let is_active = self.active_top_tab == tab;
                 let text = if is_active {
-                    RichText::new(label).strong().color(self.theme.accent)
+                    RichText::new(label)
+                        .strong()
+                        .color(self.theme.tab_active_fg)
                 } else {
-                    RichText::new(label).color(self.theme.text_secondary)
+                    RichText::new(label).color(self.theme.tab_inactive_fg)
                 };
 
                 if ui.selectable_label(is_active, text).clicked() {

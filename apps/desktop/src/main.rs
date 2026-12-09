@@ -24,9 +24,8 @@ fn main() -> eframe::Result<()> {
                     eprintln!("MATSTUDIO GL Renderer: {renderer}, Version: {version}");
                 }
                 eprintln!(
-                    "MATSTUDIO startup: pixels_per_point={}, font_image_size={:?}",
+                    "MATSTUDIO startup: pixels_per_point={}",
                     cc.egui_ctx.pixels_per_point(),
-                    cc.egui_ctx.fonts(|f| f.font_image_size()),
                 );
             }
             Ok(Box::new(MatStudioApp::default()))

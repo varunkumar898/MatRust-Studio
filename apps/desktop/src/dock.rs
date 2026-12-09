@@ -939,9 +939,9 @@ impl DockTree {
                     let resp = child_ui.selectable_label(
                         is_active,
                         RichText::new(tab_label).strong().color(if is_active {
-                            theme.accent
+                            theme.tab_active_fg
                         } else {
-                            theme.text_primary
+                            theme.tab_inactive_fg
                         }),
                     );
 

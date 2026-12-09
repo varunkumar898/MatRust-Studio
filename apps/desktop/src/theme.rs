@@ -27,6 +27,19 @@ pub struct Theme {
     pub warning: Color32,
     pub error: Color32,
 
+    // Selection & Tab Tokens (WCAG compliant >= 4.5:1)
+    pub selected_bg: Color32,
+    pub selected_fg: Color32,
+    pub selected_hover_bg: Color32,
+    pub chip_selected_bg: Color32,
+    pub chip_selected_fg: Color32,
+    pub chip_idle_bg: Color32,
+    pub chip_idle_fg: Color32,
+    pub tab_active_bg: Color32,
+    pub tab_active_fg: Color32,
+    pub tab_inactive_bg: Color32,
+    pub tab_inactive_fg: Color32,
+
     // Syntax Highlighting
     pub syn_keyword: Color32,
     pub syn_builtin: Color32,
@@ -38,22 +51,51 @@ pub struct Theme {
 
 impl Theme {
     pub fn dark() -> Self {
+        let panel_bg = Color32::from_rgb(0x20, 0x20, 0x20);
+        let accent = Color32::from_rgb(0x00, 0x7A, 0xCC); // MATLAB / VS Code Blue
+        let text_primary = Color32::from_rgb(0xEE, 0xEE, 0xEE);
+        let text_secondary = Color32::from_rgb(0xAA, 0xAA, 0xAA);
+
+        let selected_bg = Color32::from_rgb(0x00, 0x4D, 0x80);
+        let selected_fg = pick_contrasting_text(selected_bg);
+        let selected_hover_bg = Color32::from_rgb(0x00, 0x5E, 0x99);
+        let chip_selected_bg = accent;
+        let chip_selected_fg = pick_contrasting_text(chip_selected_bg);
+        let chip_idle_bg = panel_bg;
+        let chip_idle_fg = text_secondary;
+        let tab_active_bg = selected_bg;
+        let tab_active_fg = pick_contrasting_text(tab_active_bg);
+        let tab_inactive_bg = panel_bg;
+        let tab_inactive_fg = text_primary;
+
         Self {
             mode: ThemeMode::Dark,
             background: Color32::from_rgb(0x18, 0x18, 0x18),
-            panel_bg: Color32::from_rgb(0x20, 0x20, 0x20),
+            panel_bg,
             editor_bg: Color32::from_rgb(0x1E, 0x1E, 0x1E),
             gutter_bg: Color32::from_rgb(0x25, 0x25, 0x26),
             gutter_fg: Color32::from_rgb(0x85, 0x85, 0x85),
             border: Color32::from_rgb(0x70, 0x70, 0x70),
             active_tab: Color32::from_rgb(0x2D, 0x2D, 0x2D),
             inactive_tab: Color32::from_rgb(0x1E, 0x1E, 0x1E),
-            accent: Color32::from_rgb(0x00, 0x7A, 0xCC), // MATLAB / VS Code Blue
-            text_primary: Color32::from_rgb(0xEE, 0xEE, 0xEE),
-            text_secondary: Color32::from_rgb(0xAA, 0xAA, 0xAA),
+            accent,
+            text_primary,
+            text_secondary,
             success: Color32::from_rgb(0x4E, 0xC9, 0xB0),
             warning: Color32::from_rgb(0xCE, 0x91, 0x78),
             error: Color32::from_rgb(0xF4, 0x47, 0x47),
+
+            selected_bg,
+            selected_fg,
+            selected_hover_bg,
+            chip_selected_bg,
+            chip_selected_fg,
+            chip_idle_bg,
+            chip_idle_fg,
+            tab_active_bg,
+            tab_active_fg,
+            tab_inactive_bg,
+            tab_inactive_fg,
 
             // Syntax colors
             syn_keyword: Color32::from_rgb(0x56, 0x9C, 0xD6), // Keyword blue
@@ -66,22 +108,51 @@ impl Theme {
     }
 
     pub fn light() -> Self {
+        let panel_bg = Color32::from_rgb(0xF8, 0xF8, 0xF8);
+        let accent = Color32::from_rgb(0x00, 0x5F, 0xB8);
+        let text_primary = Color32::from_rgb(0x18, 0x18, 0x18);
+        let text_secondary = Color32::from_rgb(0x59, 0x59, 0x59);
+
+        let selected_bg = Color32::from_rgb(0xBA, 0xDC, 0xF9);
+        let selected_fg = pick_contrasting_text(selected_bg);
+        let selected_hover_bg = Color32::from_rgb(0xA6, 0xCF, 0xF5);
+        let chip_selected_bg = accent;
+        let chip_selected_fg = pick_contrasting_text(chip_selected_bg);
+        let chip_idle_bg = panel_bg;
+        let chip_idle_fg = text_secondary;
+        let tab_active_bg = selected_bg;
+        let tab_active_fg = pick_contrasting_text(tab_active_bg);
+        let tab_inactive_bg = panel_bg;
+        let tab_inactive_fg = text_primary;
+
         Self {
             mode: ThemeMode::Light,
             background: Color32::from_rgb(0xF3, 0xF3, 0xF3),
-            panel_bg: Color32::from_rgb(0xF8, 0xF8, 0xF8),
+            panel_bg,
             editor_bg: Color32::from_rgb(0xFF, 0xFF, 0xFF),
             gutter_bg: Color32::from_rgb(0xEB, 0xEB, 0xEB),
             gutter_fg: Color32::from_rgb(0x6E, 0x6E, 0x6E),
             border: Color32::from_rgb(0x84, 0x84, 0x84),
             active_tab: Color32::from_rgb(0xFF, 0xFF, 0xFF),
             inactive_tab: Color32::from_rgb(0xEC, 0xEC, 0xEC),
-            accent: Color32::from_rgb(0x00, 0x5F, 0xB8),
-            text_primary: Color32::from_rgb(0x18, 0x18, 0x18),
-            text_secondary: Color32::from_rgb(0x59, 0x59, 0x59),
+            accent,
+            text_primary,
+            text_secondary,
             success: Color32::from_rgb(0x10, 0x7C, 0x10),
             warning: Color32::from_rgb(0x79, 0x5E, 0x26),
             error: Color32::from_rgb(0xA8, 0x00, 0x00),
+
+            selected_bg,
+            selected_fg,
+            selected_hover_bg,
+            chip_selected_bg,
+            chip_selected_fg,
+            chip_idle_bg,
+            chip_idle_fg,
+            tab_active_bg,
+            tab_active_fg,
+            tab_inactive_bg,
+            tab_inactive_fg,
 
             // Syntax colors
             syn_keyword: Color32::from_rgb(0x00, 0x00, 0xFF),
@@ -106,8 +177,8 @@ impl Theme {
                 visuals.warn_fg_color = self.warning;
                 visuals.error_fg_color = self.error;
 
-                visuals.selection.bg_fill = Color32::from_rgb(0x00, 0x4D, 0x80);
-                visuals.selection.stroke = Stroke::new(1.0_f32, Color32::WHITE);
+                visuals.selection.bg_fill = self.selected_bg;
+                visuals.selection.stroke = Stroke::new(1.0_f32, self.selected_fg);
 
                 let border_hover = Color32::from_rgb(0x90, 0x90, 0x90);
                 let border_active = Color32::from_rgb(0x00, 0x98, 0xFF);
@@ -137,10 +208,10 @@ impl Theme {
                     expansion: 1.0,
                 };
                 visuals.widgets.active = egui::style::WidgetVisuals {
-                    bg_fill: Color32::from_rgb(0x00, 0x5A, 0x9E),
-                    weak_bg_fill: Color32::from_rgb(0x00, 0x5A, 0x9E),
+                    bg_fill: self.selected_bg,
+                    weak_bg_fill: self.selected_bg,
                     bg_stroke: Stroke::new(1.0_f32, border_active),
-                    fg_stroke: Stroke::new(1.0_f32, Color32::WHITE),
+                    fg_stroke: Stroke::new(1.0_f32, self.selected_fg),
                     corner_radius: egui::CornerRadius::same(2),
                     expansion: 1.0,
                 };
@@ -164,9 +235,8 @@ impl Theme {
                 visuals.warn_fg_color = self.warning;
                 visuals.error_fg_color = self.error;
 
-                visuals.selection.bg_fill = Color32::from_rgb(0xBA, 0xDC, 0xF9);
-                visuals.selection.stroke =
-                    Stroke::new(1.0_f32, Color32::from_rgb(0x00, 0x22, 0x44));
+                visuals.selection.bg_fill = self.selected_bg;
+                visuals.selection.stroke = Stroke::new(1.0_f32, self.selected_fg);
 
                 let border_hover = Color32::from_rgb(0x50, 0x50, 0x50);
                 let border_active = Color32::from_rgb(0x00, 0x5F, 0xB8);
@@ -196,10 +266,10 @@ impl Theme {
                     expansion: 1.0,
                 };
                 visuals.widgets.active = egui::style::WidgetVisuals {
-                    bg_fill: Color32::from_rgb(0xD5, 0xD5, 0xD5),
-                    weak_bg_fill: Color32::from_rgb(0xCE, 0xCE, 0xCE),
+                    bg_fill: self.selected_bg,
+                    weak_bg_fill: self.selected_bg,
                     bg_stroke: Stroke::new(1.0_f32, border_active),
-                    fg_stroke: Stroke::new(1.0_f32, Color32::BLACK),
+                    fg_stroke: Stroke::new(1.0_f32, self.selected_fg),
                     corner_radius: egui::CornerRadius::same(2),
                     expansion: 1.0,
                 };
@@ -218,14 +288,18 @@ impl Theme {
     /// Returns `(bg_color, text_color)` for an accent button, picking black or white text
     /// by WCAG contrast ratio against the accent background (guaranteeing >= 4.5:1).
     pub fn accent_button(&self) -> (Color32, Color32) {
-        let white_ratio = contrast_ratio(Color32::WHITE, self.accent);
-        let black_ratio = contrast_ratio(Color32::BLACK, self.accent);
-        let text_color = if white_ratio >= black_ratio {
-            Color32::WHITE
-        } else {
-            Color32::BLACK
-        };
-        (self.accent, text_color)
+        (self.accent, pick_contrasting_text(self.accent))
+    }
+}
+
+/// Returns black or white text color depending on which gives higher WCAG contrast against `bg`.
+pub fn pick_contrasting_text(bg: Color32) -> Color32 {
+    let white_ratio = contrast_ratio(Color32::WHITE, bg);
+    let black_ratio = contrast_ratio(Color32::BLACK, bg);
+    if white_ratio >= black_ratio {
+        Color32::WHITE
+    } else {
+        Color32::BLACK
     }
 }
 
@@ -339,13 +413,53 @@ mod tests {
                 ));
             }
 
-            // 6. Screenshot failing case: active tabs and selected rows using theme.accent on selection.bg_fill
-            let tab_ratio = contrast_ratio(theme.accent, visuals.selection.bg_fill);
-            if tab_ratio < 4.5 {
-                failures.push(format!(
-                    "[{name} - selected tab/row] Selected tab/row text contrast failed: {tab_ratio:.2}:1 < 4.5:1 (accent={:?}, selection_bg={:?})",
-                    theme.accent, visuals.selection.bg_fill
-                ));
+            // 6. Token pairs contrast (normal and hover states)
+            let token_pairs = [
+                (
+                    "selected_fg on selected_bg",
+                    theme.selected_fg,
+                    theme.selected_bg,
+                ),
+                (
+                    "selected_fg on selected_hover_bg",
+                    theme.selected_fg,
+                    theme.selected_hover_bg,
+                ),
+                (
+                    "chip_selected_fg on chip_selected_bg",
+                    theme.chip_selected_fg,
+                    theme.chip_selected_bg,
+                ),
+                (
+                    "chip_idle_fg on chip_idle_bg",
+                    theme.chip_idle_fg,
+                    theme.chip_idle_bg,
+                ),
+                (
+                    "tab_active_fg on tab_active_bg",
+                    theme.tab_active_fg,
+                    theme.tab_active_bg,
+                ),
+                (
+                    "tab_inactive_fg on tab_inactive_bg",
+                    theme.tab_inactive_fg,
+                    theme.tab_inactive_bg,
+                ),
+                (
+                    "tab_inactive_fg on hovered bg",
+                    theme.tab_inactive_fg,
+                    visuals.widgets.hovered.bg_fill,
+                ),
+            ];
+
+            for (pair_name, fg, bg) in token_pairs {
+                let ratio = contrast_ratio(fg, bg);
+                if ratio < 4.5 {
+                    failures.push(format!(
+                        "[{name} - {pair_name}] Token contrast failed: {ratio:.2}:1 < 4.5:1 (fg={:?}, bg={:?})",
+                        fg, bg
+                    ));
+                }
             }
         }
 

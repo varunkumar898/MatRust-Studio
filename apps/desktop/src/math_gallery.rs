@@ -747,10 +747,10 @@ impl MathGalleryPanel {
                     };
                     let text = RichText::new(d).size(12.0);
                     let btn = if is_active {
-                        let (bg, fg) = theme.accent_button();
-                        egui::Button::new(text.color(fg)).fill(bg)
+                        egui::Button::new(text.color(theme.chip_selected_fg))
+                            .fill(theme.chip_selected_bg)
                     } else {
-                        egui::Button::new(text.color(theme.text_secondary))
+                        egui::Button::new(text.color(theme.chip_idle_fg)).fill(theme.chip_idle_bg)
                     };
                     if ui.add(btn).clicked() {
                         if d == "All" {
@@ -836,7 +836,7 @@ impl MathGalleryPanel {
                     for item in &matching_items {
                         let is_selected = self.selected_item_id == Some(item.id);
                         let bg = if is_selected {
-                            theme.active_tab
+                            theme.selected_bg
                         } else {
                             theme.panel_bg
                         };
@@ -848,7 +848,7 @@ impl MathGalleryPanel {
                             .show(ui, |ui| {
                                 ui.vertical(|ui| {
                                     let title_color = if is_selected {
-                                        theme.accent
+                                        theme.selected_fg
                                     } else {
                                         theme.text_primary
                                     };
@@ -865,10 +865,20 @@ impl MathGalleryPanel {
                                         self.selected_item_id = Some(item.id);
                                     }
                                     ui.horizontal(|ui| {
+                                        let domain_color = if is_selected {
+                                            theme.selected_fg
+                                        } else {
+                                            theme.accent
+                                        };
+                                        let desc_color = if is_selected {
+                                            theme.selected_fg
+                                        } else {
+                                            theme.text_secondary
+                                        };
                                         ui.label(
                                             RichText::new(item.domain)
                                                 .size(10.0)
-                                                .color(theme.accent),
+                                                .color(domain_color),
                                         );
                                         let snippet = if item.description.len() > 50 {
                                             format!("• {}...", &item.description[..47])
@@ -876,9 +886,7 @@ impl MathGalleryPanel {
                                             format!("• {}", item.description)
                                         };
                                         ui.label(
-                                            RichText::new(snippet)
-                                                .size(10.0)
-                                                .color(theme.text_secondary),
+                                            RichText::new(snippet).size(10.0).color(desc_color),
                                         );
                                     });
                                 });

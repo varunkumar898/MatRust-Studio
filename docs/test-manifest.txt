@@ -37,7 +37,9 @@ current_folder::tests::opening_a_folder_sets_project_and_browse_root: test
 current_folder::tests::toggle_tree_node_flips_expansion: test
 current_folder::tests::tree_totals_count_visible_entries_and_invalidate_on_new_files: test
 current_folder::tests::tree_totals_respect_hidden_toggle_and_expand_state_resets: test
+empty_session_snapshots_no_figures: test
 every_registered_builtin_has_docs_and_help: test
+execution_snapshots_unified_figure: test
 layout_contract::tests::c1_panel_clip_owns_child_probes: test
 layout_contract::tests::c2_all_panel_min_table_rows_exercised_at_or_above_threshold: test
 layout_contract::tests::c2_all_panel_min_table_rows_exercised_below_threshold: test
@@ -103,6 +105,7 @@ shape::tests::test_column_major_strides: test
 shape::tests::test_normalize_shape: test
 signal::radix2::tests::test_radix2_roundtrip: test
 snapshot_deterministic_across_runs: test
+snapshot_is_immutable_and_sorted: test
 snapshot_scatter_plot: test
 snapshot_single_line_plot: test
 snapshot_subplot_1x1_at_1280x800: test

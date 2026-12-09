@@ -26,6 +26,7 @@ use crate::workspace_panel::WorkspacePanel;
 use egui::{Key, RichText, ScrollArea, TextEdit, Ui, WidgetText, Window};
 use std::fs;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Instant;
 
 /// Active tab in the top Toolstrip Ribbon.
@@ -57,6 +58,7 @@ pub struct MatStudioApp {
 
     pub worker: WorkerClient,
     pub graphics: GraphicsState,
+    pub figures: Vec<Arc<rustlab_plot::Figure>>,
     pub variables: Vec<VariableRow>,
 
     // Top Toolstrip & Navigation State
@@ -103,6 +105,7 @@ impl Default for MatStudioApp {
 
             worker: WorkerClient::new(),
             graphics: GraphicsState::default(),
+            figures: Vec::new(),
             variables: Vec::new(),
 
             active_top_tab: TopTab::Home,
@@ -412,7 +415,9 @@ impl MatStudioApp {
             }
             if let Some(id) = on_close_figure {
                 self.graphics.close_figure(id);
-                if let Some(first) = self.graphics.figures.first() {
+                self.worker.close_figure(id);
+                self.figures.retain(|f| f.id != id);
+                if let Some(first) = self.figures.first() {
                     self.figures_panel.selected_figure_id = first.id;
                 }
             }
@@ -468,6 +473,7 @@ impl MatStudioApp {
                     }
                     self.variables = result.variables;
                     self.graphics = result.graphics;
+                    self.figures = result.figures;
                 }
                 WorkerResponse::BreakpointHit {
                     line, variables, ..
@@ -527,7 +533,9 @@ impl MatStudioApp {
             AppAction::CloseFigure => {
                 let id = self.figures_panel.selected_figure_id;
                 self.graphics.close_figure(id);
-                if let Some(first) = self.graphics.figures.first() {
+                self.worker.close_figure(id);
+                self.figures.retain(|f| f.id != id);
+                if let Some(first) = self.figures.first() {
                     self.figures_panel.selected_figure_id = first.id;
                 }
             }

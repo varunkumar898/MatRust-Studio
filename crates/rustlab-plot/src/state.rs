@@ -3,6 +3,7 @@
 
 use crate::PlotRegistry;
 use std::cell::RefCell;
+use std::sync::Arc;
 
 thread_local! {
     /// Holds all figures and the current figure for the current thread.
@@ -26,6 +27,20 @@ where
     F: FnOnce(&PlotRegistry) -> R,
 {
     PLOT_STATE.with(|cell| f(&cell.borrow()))
+}
+
+/// Immutable snapshot of every live figure, sorted by figure id.
+///
+/// The snapshot is taken once per execution pass on the worker thread and
+/// transported to the GUI thread. Wrapping each figure in an [`Arc`] lets the
+/// painter borrow the model for the whole frame without cloning point data.
+pub fn snapshot_figures() -> Vec<Arc<crate::Figure>> {
+    with_plot_state_ref(|reg| {
+        reg.figure_ids()
+            .into_iter()
+            .filter_map(|id| reg.figures.get(&id).cloned().map(Arc::new))
+            .collect()
+    })
 }
 
 /// Reset the plot registry to an empty state (no figures). Used between

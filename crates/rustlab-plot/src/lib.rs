@@ -29,7 +29,7 @@ mod state;
 mod svg;
 mod ticks;
 
-pub use state::{plot_state_reset, with_plot_state, with_plot_state_ref};
+pub use state::{plot_state_reset, snapshot_figures, with_plot_state, with_plot_state_ref};
 pub use svg::{axis_limits, resolve_limits, to_svg};
 pub use ticks::nice_ticks;
 
@@ -1227,6 +1227,18 @@ impl PlotRegistry {
         let mut ids: Vec<usize> = self.figures.keys().copied().collect();
         ids.sort();
         ids
+    }
+
+    /// Remove a figure by id, selecting the lowest remaining figure as current.
+    /// Returns `true` when a figure was actually removed.
+    pub fn remove_figure(&mut self, id: usize) -> bool {
+        if self.figures.remove(&id).is_none() {
+            return false;
+        }
+        if self.current_id == Some(id) {
+            self.current_id = self.figure_ids().first().copied();
+        }
+        true
     }
 }
 

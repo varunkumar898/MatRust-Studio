@@ -242,6 +242,8 @@ pub struct RunResult {
     pub execution_time: Duration,
     pub variables: Vec<VariableRow>,
     pub graphics: GraphicsState,
+    /// Unified plot-engine snapshot taken on the worker thread.
+    pub figures: Vec<Arc<rustlab_plot::Figure>>,
     pub paused_at_line: Option<usize>,
 }
 
@@ -733,6 +735,9 @@ impl Session {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .clone();
+        // Snapshot the unified plot registry while still on the worker thread:
+        // the registry lives in that thread's thread-local storage.
+        let figures = rustlab_plot::snapshot_figures();
 
         RunResult {
             output,
@@ -740,6 +745,7 @@ impl Session {
             execution_time: elapsed,
             variables,
             graphics,
+            figures,
             paused_at_line: None,
         }
     }
@@ -981,6 +987,7 @@ pub enum WorkerRequest {
         has_header: bool,
     },
     SetBreakpoints(HashSet<usize>),
+    CloseFigure(usize),
     InjectPanicForTesting,
     Shutdown,
 }
@@ -1127,6 +1134,11 @@ impl WorkerClient {
                                     *lock = bps;
                                 }
                             }
+                            WorkerRequest::CloseFigure(id) => {
+                                rustlab_plot::with_plot_state(|reg| {
+                                    reg.remove_figure(id);
+                                });
+                            }
                             WorkerRequest::InjectPanicForTesting => {
                                 // Test-only path used by
                                 // test_worker_panic_recovery_and_session_reset.
@@ -1208,6 +1220,11 @@ impl WorkerClient {
 
     pub fn clear(&self) {
         let _ = self.tx.send(WorkerRequest::Clear);
+    }
+
+    /// Close one unified-engine figure on the worker thread.
+    pub fn close_figure(&self, id: usize) {
+        let _ = self.tx.send(WorkerRequest::CloseFigure(id));
     }
 
     pub fn refresh_workspace(&self) {

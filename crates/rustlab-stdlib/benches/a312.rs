@@ -8,10 +8,11 @@
 //!
 //! Run with: `cargo bench --bench a312` (release profile == opt-level 3, fat LTO, 1 codegen unit).
 
-use criterion::{black_box, criterion_group, criterion_main, BenchmarkId, Criterion, Throughput};
+use criterion::{criterion_group, criterion_main, BenchmarkId, Criterion, Throughput};
 use rustlab_math::{matmul_2d, DenseArray, Value};
 use rustlab_stdlib::linalg::mldivide_fn;
 use rustlab_stdlib::new_interpreter;
+use std::hint::black_box;
 
 const N_ELEMENTS: usize = 1_000_000;
 

@@ -1,7 +1,8 @@
-use criterion::{black_box, criterion_group, criterion_main, Criterion};
+use criterion::{criterion_group, criterion_main, Criterion};
 use mlapp_container::AppContainer;
 use mlapp_host::{AppSession, HostConfig, UiEvent};
 use mlapp_ui::parse_app_xml;
+use std::hint::black_box;
 use std::io::Cursor;
 
 fn get_sample_app_bytes() -> Vec<u8> {

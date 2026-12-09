@@ -88,6 +88,11 @@ plot_builtins::tests::plot3_stores_line3d_series: test
 plot_builtins::tests::plot_stores_series: test
 plot_builtins::tests::surf_adds_colorbar: test
 plot_builtins::tests::surf_stores_surface_series: test
+projection::tests::center_point_maps_to_rect_center: test
+projection::tests::degenerate_surface_has_no_quads: test
+projection::tests::line3d_skips_non_finite_samples: test
+projection::tests::projection_is_deterministic: test
+projection::tests::surface_quads_match_grid_size_and_sort_far_first: test
 prop_1_based_indexing_and_column_major_equivalence: test
 prop_addition_is_commutative: test
 prop_matrix_literal_expressions_parse: test

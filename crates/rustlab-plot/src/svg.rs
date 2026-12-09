@@ -9,6 +9,7 @@
 //! rendering with orthographic projection, painter's-algorithm depth sort,
 //! and a colormap-driven colorbar.
 
+use crate::projection::{project_line3d, project_surface, sort_quads_back_to_front};
 use crate::Axes;
 use crate::Figure;
 
@@ -345,93 +346,6 @@ struct RenderContext<'a> {
     _has_surface: bool,
 }
 
-/// A projected 3D point: screen x/y and depth for painter's-algorithm sort.
-#[derive(Debug, Clone, Copy)]
-struct ProjPt {
-    sx: f64,
-    sy: f64,
-    depth: f64,
-}
-
-/// Project a 3D point (x, y, z) onto the 2D screen using orthographic
-/// projection with the axes' camera (azimuth / elevation).
-/// Returns screen coordinates and a depth value: larger depth = farther
-/// from the viewer (drawn first in painter's algorithm).
-#[allow(clippy::too_many_arguments)]
-fn project3d(
-    x: f64,
-    y: f64,
-    z: f64,
-    x_min: f64,
-    x_max: f64,
-    y_min: f64,
-    y_max: f64,
-    z_min: f64,
-    z_max: f64,
-    cam: &crate::Camera,
-    origin: f64,
-    width: f64,
-    height: f64,
-) -> ProjPt {
-    #[allow(clippy::too_many_arguments)]
-    fn project3d_inner(
-        x: f64,
-        y: f64,
-        z: f64,
-        x_min: f64,
-        x_max: f64,
-        y_min: f64,
-        y_max: f64,
-        z_min: f64,
-        z_max: f64,
-        cam: &crate::Camera,
-        origin: f64,
-        width: f64,
-        height: f64,
-    ) -> ProjPt {
-        // Normalize to [-1, 1] cube.
-        let xn = if (x_max - x_min).abs() < 1e-12 {
-            0.0
-        } else {
-            2.0 * (x - x_min) / (x_max - x_min) - 1.0
-        };
-        let yn = if (y_max - y_min).abs() < 1e-12 {
-            0.0
-        } else {
-            2.0 * (y - y_min) / (y_max - y_min) - 1.0
-        };
-        let zn = if (z_max - z_min).abs() < 1e-12 {
-            0.0
-        } else {
-            2.0 * (z - z_min) / (z_max - z_min) - 1.0
-        };
-
-        let az = cam.azimuth.to_radians();
-        let el = cam.elevation.to_radians();
-        let (ca, sa) = (az.cos(), az.sin());
-        let (ce, se) = (el.cos(), el.sin());
-
-        // Rotate around Z by azimuth.
-        let x1 = xn * ca - yn * sa;
-        let y1 = xn * sa + yn * ca;
-        let z1 = zn;
-
-        // Tilt by elevation: screen_y combines y1 (depth) and z1 (height).
-        let sx = x1;
-        let sy = y1 * se - z1 * ce;
-        let depth = y1 * ce + z1 * se; // larger = farther from viewer
-
-        ProjPt {
-            sx: origin + (sx + 1.0) / 2.0 * width,
-            sy: origin + height - (sy + 1.0) / 2.0 * height,
-            depth,
-        }
-    }
-    project3d_inner(
-        x, y, z, x_min, x_max, y_min, y_max, z_min, z_max, cam, origin, width, height,
-    )
-}
-
 /// Render colorbar for the axes.
 fn render_colorbar(ctx: &RenderContext, cb: &crate::Colorbar) -> String {
     let (_x_min, _x_max, _y_min, _y_max, z_min, z_max) = axis_limits(ctx.axes);
@@ -633,29 +547,25 @@ fn render_line3d(l: &crate::Line3D, ctx: &RenderContext) -> String {
     if l.x.len() < 2 {
         return String::new();
     }
-    let (x_min, x_max, y_min, y_max, z_min, z_max) = axis_limits(ctx.axes);
+    let limits = axis_limits(ctx.axes);
+    // Preserve the historical SVG origin semantics byte-for-byte: the legacy
+    // renderer used the x origin for both axes.
+    let points = project_line3d(
+        l,
+        (
+            [limits.0, limits.1],
+            [limits.2, limits.3],
+            [limits.4, limits.5],
+        ),
+        &ctx.axes.camera,
+        (ctx.px0, ctx.px0, ctx.pw, ctx.ph),
+    );
     let mut pts_str = String::new();
-    let n = l.x.len().min(l.y.len()).min(l.z.len());
-    for i in 0..n {
-        let p = project3d(
-            l.x[i],
-            l.y[i],
-            l.z[i],
-            x_min,
-            x_max,
-            y_min,
-            y_max,
-            z_min,
-            z_max,
-            &ctx.axes.camera,
-            ctx.px0,
-            ctx.pw,
-            ctx.ph,
-        );
+    for (i, p) in points.iter().enumerate() {
         if i > 0 {
             pts_str.push(' ');
         }
-        pts_str.push_str(&format!("{},{}", fmt2(p.sx), fmt2(p.sy)));
+        pts_str.push_str(&format!("{},{}", fmt2(p.x), fmt2(p.y)));
     }
     format!(
         r#"<polyline class="series-line" fill="none" stroke="{}" stroke-width="{}" points="{}" />"#,
@@ -672,91 +582,22 @@ fn render_surface(s: &crate::Surface, ctx: &RenderContext) -> String {
         return String::new();
     }
     let (x_min, x_max, y_min, y_max, z_min, z_max) = axis_limits(ctx.axes);
-
-    // Build projected quad list with depth for sort.
-    let mut quads: Vec<(f64, Vec<ProjPt>, f64)> = Vec::new(); // (depth, pts, avg_z)
-    for j in 0..s.rows - 1 {
-        for i in 0..s.cols - 1 {
-            let idx = |i: usize, j: usize| i + j * s.cols;
-            let pts = [
-                project3d(
-                    s.x[idx(i, j)],
-                    s.y[idx(i, j)],
-                    s.z[idx(i, j)],
-                    x_min,
-                    x_max,
-                    y_min,
-                    y_max,
-                    z_min,
-                    z_max,
-                    &ctx.axes.camera,
-                    ctx.px0,
-                    ctx.pw,
-                    ctx.ph,
-                ),
-                project3d(
-                    s.x[idx(i + 1, j)],
-                    s.y[idx(i + 1, j)],
-                    s.z[idx(i + 1, j)],
-                    x_min,
-                    x_max,
-                    y_min,
-                    y_max,
-                    z_min,
-                    z_max,
-                    &ctx.axes.camera,
-                    ctx.px0,
-                    ctx.pw,
-                    ctx.ph,
-                ),
-                project3d(
-                    s.x[idx(i + 1, j + 1)],
-                    s.y[idx(i + 1, j + 1)],
-                    s.z[idx(i + 1, j + 1)],
-                    x_min,
-                    x_max,
-                    y_min,
-                    y_max,
-                    z_min,
-                    z_max,
-                    &ctx.axes.camera,
-                    ctx.px0,
-                    ctx.pw,
-                    ctx.ph,
-                ),
-                project3d(
-                    s.x[idx(i, j + 1)],
-                    s.y[idx(i, j + 1)],
-                    s.z[idx(i, j + 1)],
-                    x_min,
-                    x_max,
-                    y_min,
-                    y_max,
-                    z_min,
-                    z_max,
-                    &ctx.axes.camera,
-                    ctx.px0,
-                    ctx.pw,
-                    ctx.ph,
-                ),
-            ];
-            let depth = pts.iter().map(|p| p.depth).sum::<f64>() / 4.0;
-            let avg_z =
-                (s.z[idx(i, j)] + s.z[idx(i + 1, j)] + s.z[idx(i + 1, j + 1)] + s.z[idx(i, j + 1)])
-                    / 4.0;
-            quads.push((depth, pts.to_vec(), avg_z));
-        }
-    }
-
-    // Painter's algorithm: draw farthest quads first.
-    quads.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
+    let mut quads = project_surface(
+        s,
+        ([x_min, x_max], [y_min, y_max], [z_min, z_max]),
+        &ctx.axes.camera,
+        // Preserve the historical SVG origin semantics byte-for-byte: the
+        // legacy renderer used the x origin for both axes.
+        (ctx.px0, ctx.px0, ctx.pw, ctx.ph),
+    );
+    sort_quads_back_to_front(&mut quads);
 
     let mut out = String::new();
-    for (_depth, pts, avg_z) in quads {
+    for quad in quads {
         let t = if (z_max - z_min).abs() < 1e-12 {
             0.5
         } else {
-            (avg_z - z_min) / (z_max - z_min)
+            (quad.avg_z - z_min) / (z_max - z_min)
         };
         let cm = crate::colormap_lookup(ctx.axes.colormap, t);
         let color = format!(
@@ -765,17 +606,18 @@ fn render_surface(s: &crate::Surface, ctx: &RenderContext) -> String {
             (cm[1] * 255.0).round() as u32,
             (cm[2] * 255.0).round() as u32
         );
+        let pts = quad.points;
         out.push_str(&format!(
             r#"<polygon class="series-surface" fill="{}" points="{},{} {},{} {},{} {},{}" />"#,
             color,
-            fmt2(pts[0].sx),
-            fmt2(pts[0].sy),
-            fmt2(pts[1].sx),
-            fmt2(pts[1].sy),
-            fmt2(pts[2].sx),
-            fmt2(pts[2].sy),
-            fmt2(pts[3].sx),
-            fmt2(pts[3].sy),
+            fmt2(pts[0].x),
+            fmt2(pts[0].y),
+            fmt2(pts[1].x),
+            fmt2(pts[1].y),
+            fmt2(pts[2].x),
+            fmt2(pts[2].y),
+            fmt2(pts[3].x),
+            fmt2(pts[3].y),
         ));
     }
     out
@@ -1140,14 +982,11 @@ mod tests {
     #[test]
     fn project3d_is_deterministic() {
         let cam = crate::Camera::default();
-        let p1 = project3d(
-            0.0, 0.0, 0.0, -1.0, 1.0, -1.0, 1.0, -1.0, 1.0, &cam, 0.0, 100.0, 100.0,
-        );
-        let p2 = project3d(
-            0.0, 0.0, 0.0, -1.0, 1.0, -1.0, 1.0, -1.0, 1.0, &cam, 0.0, 100.0, 100.0,
-        );
-        assert_eq!(p1.sx, p2.sx);
-        assert_eq!(p1.sy, p2.sy);
+        let limits = ([-1.0, 1.0], [-1.0, 1.0], [-1.0, 1.0]);
+        let p1 = crate::project_point(0.0, 0.0, 0.0, limits, &cam, (0.0, 0.0, 100.0, 100.0));
+        let p2 = crate::project_point(0.0, 0.0, 0.0, limits, &cam, (0.0, 0.0, 100.0, 100.0));
+        assert_eq!(p1.x, p2.x);
+        assert_eq!(p1.y, p2.y);
         assert_eq!(p1.depth, p2.depth);
     }
 }

@@ -29,6 +29,12 @@ mod state;
 mod svg;
 mod ticks;
 
+pub mod projection;
+
+pub use projection::{
+    project_line3d, project_point, project_surface, sort_quads_back_to_front, AxisLimits,
+    ProjectedPoint, ProjectedQuad,
+};
 pub use state::{plot_state_reset, snapshot_figures, with_plot_state, with_plot_state_ref};
 pub use svg::{axis_limits, resolve_limits, to_svg};
 pub use ticks::nice_ticks;

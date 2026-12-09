@@ -442,7 +442,7 @@ impl SubplotPosition {
 }
 
 /// One coordinate system holding series, labels, limits and grid state.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Axes {
     pub id: usize,
     pub title: String,
@@ -471,8 +471,40 @@ pub struct Axes {
     pub subplot_pos: Option<SubplotPosition>,
     pub shared_x_with: Option<usize>,
     pub shared_y_with: Option<usize>,
-    #[serde(default)]
+    #[serde(skip)]
     pub interaction: AxesInteraction,
+}
+
+impl PartialEq for Axes {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id
+            && self.title == other.title
+            && self.xlabel == other.xlabel
+            && self.ylabel == other.ylabel
+            && self.zlabel == other.zlabel
+            && self.xlim == other.xlim
+            && self.ylim == other.ylim
+            && self.zlim == other.zlim
+            && self.xscale == other.xscale
+            && self.yscale == other.yscale
+            && self.zscale == other.zscale
+            && self.xticks == other.xticks
+            && self.xticklabels == other.xticklabels
+            && self.yticks == other.yticks
+            && self.yticklabels == other.yticklabels
+            && self.grid == other.grid
+            && self.hold == other.hold
+            && self.colormap == other.colormap
+            && self.shading == other.shading
+            && self.series == other.series
+            && self.texts == other.texts
+            && self.legend == other.legend
+            && self.colorbar == other.colorbar
+            && self.camera == other.camera
+            && self.subplot_pos == other.subplot_pos
+            && self.shared_x_with == other.shared_x_with
+            && self.shared_y_with == other.shared_y_with
+    }
 }
 
 impl Axes {
@@ -1343,6 +1375,43 @@ mod tests {
         // Adding the first axes makes it current.
         fig.add_axes(Axes::new(1));
         assert_eq!(fig.current_axes().unwrap().id, 1);
+    }
+
+    #[test]
+    fn axes_partial_eq_ignores_interaction() {
+        let a = Axes::new(1);
+        let mut b = Axes::new(1);
+        b.interaction.is_selected = true;
+        b.interaction.is_hovered = true;
+        b.interaction.cursor_data = Some([2.5, -1.0]);
+        b.interaction.view_offset = [10.0, 20.0];
+        b.interaction.zoom_factor = 3.5;
+        assert_eq!(
+            a, b,
+            "Transient AxesInteraction state must not affect Axes equality"
+        );
+
+        b.title = "Changed".to_string();
+        assert_ne!(a, b, "Persistent Axes fields must still affect equality");
+    }
+
+    #[test]
+    fn axes_serde_skips_interaction() {
+        let mut ax = Axes::new(1);
+        ax.title = "Plot".to_string();
+        ax.interaction.is_selected = true;
+        ax.interaction.cursor_data = Some([1.0, 2.0]);
+        ax.interaction.zoom_factor = 2.0;
+
+        let json = serde_json::to_string(&ax).unwrap();
+        assert!(
+            !json.contains("interaction"),
+            "Serialized Axes JSON must skip transient interaction field: {json}"
+        );
+
+        let roundtrip: Axes = serde_json::from_str(&json).unwrap();
+        assert_eq!(roundtrip.interaction, AxesInteraction::default());
+        assert_eq!(roundtrip, ax);
     }
 
     fn series_name(s: &Series) -> String {

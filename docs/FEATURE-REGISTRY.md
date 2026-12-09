@@ -33,3 +33,4 @@ This registry records all merged capabilities, user-facing blocks, and tool modu
 | **ISO C99 Code Generator** | Deployment | `crates/mlapp-sim/src/codegen.rs` | `test_codegen_circuit_mna_solver` | `GUI: UNVERIFIED` |
 | **Parameter Sweep Engine** | Design Exploration | `crates/mlapp-sim/src/sweep.rs` | `test_parameter_sweep_gain_variation` | `GUI: UNVERIFIED` |
 | **Multi-Level Undo/Redo** | Editor Polish | `apps/desktop/src/block_diagram_editor.rs` | `test_block_diagram_duplicate` | `GUI: UNVERIFIED` |
+| **Per-Subplot Interaction (P3)** | Plotting & 2D Graphics (`PARTIAL`) | `crates/rustlab-plot/src/lib.rs` | `test_pointer_hit_test_maps_click_to_correct_axes`, `axes_partial_eq_ignores_interaction`, `axes_serde_skips_interaction` | `PARTIAL (GUI: UNVERIFIED)` |

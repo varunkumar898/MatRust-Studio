@@ -63,7 +63,7 @@ Scanned for removed personal alias and absolute workstation path literals:
 
 ## 3. Test Accounting Audit
 
-- **Master Test Manifest (`docs/test-manifest.txt`):** 623 named tests (+4 per-subplot interaction and cursor readout tests in Wave 1 Task P3, +4 independent axes and shared limits tests in Wave 1 Task P2, +5 subplot golden snapshot tests and +2 subplot placement/empty tests in Wave 1 Task P1, +3 layout snapshot regression gate tests in Task L4, +1 responsive layout geometry test in Task L3, +5 net layout probe tests in Task L2).
+- **Master Test Manifest (`docs/test-manifest.txt`):** 623 named tests (+4 per-subplot interaction and cursor readout tests in Wave 1 Task P3 [status: `PARTIAL` — core math verified, desktop GUI wiring pending; `P3-FIXUP` marks `AxesInteraction` `#[serde(skip)]` and excluded from `PartialEq`], +4 independent axes and shared limits tests in Wave 1 Task P2, +5 subplot golden snapshot tests and +2 subplot placement/empty tests in Wave 1 Task P1, +3 layout snapshot regression gate tests in Task L4, +1 responsive layout geometry test in Task L3, +5 net layout probe tests in Task L2).
 - **Baseline Verification:** 623/623/623 passing across default, all-features, and no-default-features configurations (verified in `docs/STATE.md`).
 - **Monotonicity:** Zero tests removed; manifest strictly matches active workspace test suite.
 

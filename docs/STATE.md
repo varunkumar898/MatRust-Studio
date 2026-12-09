@@ -15,11 +15,12 @@
 - `scripts/verify.ps1` and `scripts/verify.sh` integrate `check_docs.py` and `check_layout_gate.py` as automated gates.
 - `cargo fmt --all -- --check` passes cleanly.
 
-## Current work: Wave 1 Task P3: Per-Subplot Interaction
+## Current work: Wave 1 Task P3: Per-Subplot Interaction (`PARTIAL`)
 
-- **Branch `task/p3-per-subplot-interaction`**: Select, hover, zoom and pan the subplot under the pointer; cursor readout; opt-in shared axes synchronization.
+- **Status: `PARTIAL` (Core `rustlab-plot` math verified; desktop GUI interaction wiring pending / `GUI: UNVERIFIED`).**
+- **Branch `task/p3-per-subplot-interaction` + `P3-FIXUP`**: Select, hover, zoom and pan the subplot under the pointer; cursor readout; opt-in shared axes synchronization.
   - Implemented per-axes interaction model in `crates/rustlab-plot/src/lib.rs`:
-    - Added `AxesInteraction` (`is_selected`, `is_hovered`, `cursor_data`, `nearest_point`, `view_offset`, `zoom_factor`) and `NearestPoint` on `Axes`.
+    - Added `AxesInteraction` (`is_selected`, `is_hovered`, `cursor_data`, `nearest_point`, `view_offset`, `zoom_factor`) and `NearestPoint` on `Axes` (`#[serde(skip)]` and excluded from `PartialEq` in `P3-FIXUP`, verified by `axes_partial_eq_ignores_interaction` and `axes_serde_skips_interaction`).
     - Added coordinate mapping methods: `Axes::pixel_to_data`, `Axes::data_to_pixel`, `Axes::find_nearest_point`.
     - Added `Figure::compute_axes_rects` computing non-overlapping screen geometry for single and multi-subplot figures.
     - Added `Figure::hit_test_axes` mapping pointer screen coordinates `(px, py)` to the target axes.

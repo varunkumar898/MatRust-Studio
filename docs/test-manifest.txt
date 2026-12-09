@@ -679,6 +679,8 @@ test_zip_slip_protection: test
 test_zooming_one_subplot_leaves_other_limits_unchanged: test
 tests::axes_data_bounds_empty: test
 tests::axes_data_bounds_line: test
+tests::axes_partial_eq_ignores_interaction: test
+tests::axes_serde_skips_interaction: test
 tests::current_figure_and_axes_tracking: test
 tests::figure_creation_and_switching: test
 tests::hold_clears_series_when_off: test

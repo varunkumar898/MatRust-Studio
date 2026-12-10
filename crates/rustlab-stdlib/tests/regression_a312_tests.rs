@@ -449,3 +449,28 @@ fn every_registered_builtin_has_docs_and_help() {
         );
     }
 }
+
+#[test]
+fn every_registered_builtin_has_provenance_file() {
+    let interp = new_interpreter();
+    let names = interp.builtin_names();
+    let prov_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/provenance");
+
+    for name in &names {
+        let prov_path = prov_dir.join(format!("{name}.md"));
+        assert!(
+            prov_path.is_file(),
+            "docs/provenance/{name}.md is missing for registered builtin"
+        );
+        let body = std::fs::read_to_string(&prov_path)
+            .unwrap_or_else(|e| panic!("failed to read docs/provenance/{name}.md: {e}"));
+        assert!(
+            !body.trim().is_empty(),
+            "docs/provenance/{name}.md is empty"
+        );
+        assert!(
+            body.contains("no Octave source was consulted"),
+            "docs/provenance/{name}.md must record 'no Octave source was consulted'"
+        );
+    }
+}

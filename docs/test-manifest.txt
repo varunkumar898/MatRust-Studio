@@ -38,6 +38,7 @@ current_folder::tests::toggle_tree_node_flips_expansion: test
 current_folder::tests::tree_totals_count_visible_entries_and_invalidate_on_new_files: test
 current_folder::tests::tree_totals_respect_hidden_toggle_and_expand_state_resets: test
 every_registered_builtin_has_docs_and_help: test
+every_registered_builtin_has_provenance_file: test
 layout_contract::tests::c1_panel_clip_owns_child_probes: test
 layout_contract::tests::c2_all_panel_min_table_rows_exercised_at_or_above_threshold: test
 layout_contract::tests::c2_all_panel_min_table_rows_exercised_below_threshold: test

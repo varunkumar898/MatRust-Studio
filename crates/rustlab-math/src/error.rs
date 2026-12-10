@@ -17,7 +17,7 @@ pub enum MathError {
     #[error("Array dimensions must match for binary array op or logical indexing.")]
     LogicalMaskSizeMismatch { identifier: &'static str },
 
-    #[error("Arrays have incompatible sizes for this operation (identifier: {identifier})")]
+    #[error("Arrays have incompatible sizes for this operation ({shape_a:?} vs {shape_b:?}, identifier: {identifier})")]
     DimensionMismatch {
         identifier: &'static str,
         shape_a: Vec<usize>,

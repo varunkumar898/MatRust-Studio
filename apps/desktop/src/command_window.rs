@@ -183,7 +183,7 @@ impl CommandWindow {
                 let trimmed = self.input_buffer.trim().to_string();
                 if !trimmed.is_empty() {
                     // Handle `clc` builtin directly
-                    if trimmed == "clc" {
+                    if trimmed == "clc" || trimmed == "clc;" {
                         self.clear();
                         self.input_buffer.clear();
                         self.history_cursor = None;

@@ -40,7 +40,7 @@ fn binary_op_error_underlines_whole_expression_lf() {
     let err = eval_err(DIMAGREE_LF);
     let expected = concat!(
         "Error: Arrays have incompatible sizes for this operation",
-        " (identifier: MATLAB:dimagree)\n",
+        " ([1, 2] vs [1, 3], identifier: MATLAB:dimagree)\n",
         "  --> Line 1, Column 5:\n",
         "   |\n",
         "  1 | x = [1 2] + [1 2 3]\n",

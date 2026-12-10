@@ -243,6 +243,7 @@ pub struct RunResult {
     pub variables: Vec<VariableRow>,
     pub graphics: GraphicsState,
     pub paused_at_line: Option<usize>,
+    pub clc_requested: bool,
 }
 
 /// Persistent MATLAB execution session wrapping the RustLab Interpreter.
@@ -289,6 +290,12 @@ impl Session {
         graphics: Arc<Mutex<GraphicsState>>,
         custom_output: Arc<Mutex<Vec<String>>>,
     ) {
+        let out_clc = Arc::clone(&custom_output);
+        interp.on_clc = Some(Arc::new(move || {
+            if let Ok(mut lock) = out_clc.lock() {
+                lock.clear();
+            }
+        }));
         let out_disp = Arc::clone(&custom_output);
         interp.register_builtin(
             "disp",
@@ -741,6 +748,7 @@ impl Session {
             variables,
             graphics,
             paused_at_line: None,
+            clc_requested: self.interp.clc_requested,
         }
     }
 

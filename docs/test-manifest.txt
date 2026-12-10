@@ -38,6 +38,7 @@ current_folder::tests::toggle_tree_node_flips_expansion: test
 current_folder::tests::tree_totals_count_visible_entries_and_invalidate_on_new_files: test
 current_folder::tests::tree_totals_respect_hidden_toggle_and_expand_state_resets: test
 every_registered_builtin_has_docs_and_help: test
+every_registered_builtin_has_provenance_file: test
 layout_contract::tests::c1_panel_clip_owns_child_probes: test
 layout_contract::tests::c2_all_panel_min_table_rows_exercised_at_or_above_threshold: test
 layout_contract::tests::c2_all_panel_min_table_rows_exercised_below_threshold: test
@@ -452,6 +453,11 @@ test_layout_history_and_reversion: test
 test_layout_preset_gallery_ratios_and_figures_width: test
 test_layout_preset_scripting_dimensions: test
 test_layout_preset_simulation_ratios_and_canvas_area: test
+test_lb1_mldivide_scalar_left_divides_matrix: test
+test_lb2_inv_scalar_empty_and_nonsquare: test
+test_lb3_dimension_mismatch_error_reports_shapes_and_identifier: test
+test_lb4_clc_sets_flag_and_clears_prior_output_in_script: test
+test_lb4_session_exec_clc_propagates_to_run_result: test
 test_linear_algebra_and_system_solve: test
 test_linked_axes_move_together_on_zoom_and_pan: test
 test_linprog_two_phase_simplex: test

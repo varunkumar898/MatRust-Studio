@@ -479,6 +479,9 @@ impl MatStudioApp {
                     if let Some(doc) = self.editor.active_doc_mut() {
                         doc.error_line = None;
                     }
+                    if result.clc_requested {
+                        self.command_window.clear();
+                    }
                     if !result.output.is_empty() {
                         self.command_window.push_output(result.output);
                     }

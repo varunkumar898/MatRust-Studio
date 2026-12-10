@@ -1031,3 +1031,21 @@ fn test_s4_hold_per_axes_independent() {
         "Non-held axes replaced with last series"
     );
 }
+
+#[test]
+fn test_lb4_session_exec_clc_propagates_to_run_result() {
+    let mut session = Session::new();
+    let res = session.exec("disp('old'); clc; disp('new');", None);
+    assert!(res.error.is_none(), "exec failed: {:?}", res.error);
+    assert!(
+        res.clc_requested,
+        "RunResult::clc_requested must be true when clc executes"
+    );
+    assert_eq!(res.output, "new\n");
+
+    let res2 = session.exec("x = 5;", None);
+    assert!(
+        !res2.clc_requested,
+        "RunResult::clc_requested must reset on next execution"
+    );
+}

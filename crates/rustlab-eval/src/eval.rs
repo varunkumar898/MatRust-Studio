@@ -78,6 +78,8 @@ pub struct Interpreter {
     pub builtins: HashMap<String, Arc<dyn BuiltinFn>>,
     pub last_ans: Option<Value>,
     pub output_log: Vec<String>,
+    pub clc_requested: bool,
+    pub on_clc: Option<Arc<dyn Fn() + Send + Sync>>,
     pub indexing_stack: Vec<IndexingContext>,
     pub search_paths: Vec<PathBuf>,
     pub current_nargin: usize,
@@ -97,6 +99,8 @@ impl Interpreter {
             builtins: HashMap::new(),
             last_ans: None,
             output_log: Vec::new(),
+            clc_requested: false,
+            on_clc: None,
             indexing_stack: Vec::new(),
             search_paths: vec![std::env::current_dir().unwrap_or_default()],
             current_nargin: 0,
@@ -188,6 +192,7 @@ impl Interpreter {
 
     /// Parses and evaluates an entire script source text.
     pub fn eval_script(&mut self, source: &str) -> Result<Option<Value>, EvalError> {
+        self.clc_requested = false;
         let stmts = rustlab_parse::parse(source)?;
         let mut last_val = None;
 
@@ -475,6 +480,10 @@ impl Interpreter {
             Expr::Ident(name, span) => {
                 if name == "clc" {
                     self.output_log.clear();
+                    self.clc_requested = true;
+                    if let Some(cb) = &self.on_clc {
+                        cb();
+                    }
                     return Ok(Value::empty());
                 }
                 if name == "clear" {
@@ -1138,6 +1147,10 @@ impl Interpreter {
         if let Expr::Ident(name, _) = callee {
             if name == "clc" {
                 self.output_log.clear();
+                self.clc_requested = true;
+                if let Some(cb) = &self.on_clc {
+                    cb();
+                }
                 return Ok(Value::empty());
             }
             if name == "clear" {
@@ -2698,7 +2711,7 @@ impl Interpreter {
                 }
             }
             BinaryOp::LeftDiv => {
-                if left.is_scalar() && right.is_scalar() {
+                if left.is_scalar() {
                     left.dot_left_div(right)
                         .map_err(|e| EvalError::Math { error: e, span })
                 } else if let Some(builtin) = self.builtins.get("mldivide").cloned() {

@@ -1,4 +1,4 @@
-//! Worker thread execution engine, Session runtime wrapper, and graphics state.
+//! Worker thread execution engine and Session runtime wrapper.
 
 use rustlab_cli::format::format_eval_error;
 use rustlab_eval::{EvalError, Interpreter};
@@ -60,180 +60,6 @@ pub struct VariableRow {
     pub preview: String,
 }
 
-/// A scientific graphical plot element.
-#[derive(Clone, Debug)]
-pub enum PlotItem {
-    Line {
-        name: String,
-        x: Vec<f64>,
-        y: Vec<f64>,
-        color: [u8; 4],
-        width: f32,
-    },
-    Scatter {
-        name: String,
-        x: Vec<f64>,
-        y: Vec<f64>,
-        color: [u8; 4],
-        radius: f32,
-    },
-    Bar {
-        name: String,
-        x: Vec<f64>,
-        y: Vec<f64>,
-        color: [u8; 4],
-    },
-    Histogram {
-        name: String,
-        values: Vec<f64>,
-        bins: usize,
-        color: [u8; 4],
-    },
-}
-
-/// A single coordinate system within a figure, holding its own series,
-/// labels, grid, and hold state. This is the unit of subplot grouping:
-/// one figure tab contains one or more axes laid out in a grid.
-#[derive(Clone, Debug)]
-pub struct AxesState {
-    pub id: usize,
-    /// Subplot grid position: (row, col, span). Default (1, 1, 1).
-    pub position: (usize, usize, usize),
-    pub items: Vec<PlotItem>,
-    pub x_label: String,
-    pub y_label: String,
-    pub grid: bool,
-    pub hold: bool,
-}
-
-impl AxesState {
-    pub fn new(id: usize) -> Self {
-        Self {
-            id,
-            position: (1, 1, 1),
-            items: Vec::new(),
-            x_label: "X".to_string(),
-            y_label: "Y".to_string(),
-            grid: true,
-            hold: false,
-        }
-    }
-
-    /// Push a series, clearing existing series unless hold is on.
-    pub fn push_series(&mut self, item: PlotItem) {
-        if !self.hold {
-            self.items.clear();
-        }
-        self.items.push(item);
-    }
-}
-
-/// A graphical figure window holding one or more axes (subplots).
-#[derive(Clone, Debug)]
-pub struct FigureState {
-    pub id: usize,
-    pub title: String,
-    pub axes: Vec<AxesState>,
-    pub current_axes: Option<usize>,
-}
-
-impl Default for FigureState {
-    fn default() -> Self {
-        Self::new(1)
-    }
-}
-
-impl FigureState {
-    pub fn new(id: usize) -> Self {
-        Self {
-            id,
-            title: format!("Figure {id}"),
-            axes: Vec::new(),
-            current_axes: None,
-        }
-    }
-
-    /// Return the current axes, auto-creating axes 1 if none exist.
-    pub fn current_axes_mut(&mut self) -> &mut AxesState {
-        if self.axes.is_empty() {
-            let mut ax = AxesState::new(1);
-            ax.position = (1, 1, 1);
-            self.current_axes = Some(1);
-            self.axes.push(ax);
-        }
-        let id = self.current_axes.unwrap_or(1);
-        self.axes
-            .iter_mut()
-            .find(|a| a.id == id)
-            .expect("current axes exists")
-    }
-
-    /// Return an immutable reference to the current axes.
-    pub fn current_axes(&self) -> Option<&AxesState> {
-        let id = self.current_axes.unwrap_or(1);
-        self.axes.iter().find(|a| a.id == id)
-    }
-
-    /// Select or create axes at subplot position (m, n, p), 1-based.
-    /// Reuses an existing axes whose position matches; otherwise appends a
-    /// new axes. After this, the selected axes is the figure's current axes.
-    pub fn subplot(&mut self, m: usize, n: usize, p: usize) {
-        if !(1..=m * n).contains(&p) {
-            return;
-        }
-        if let Some(pos) = self.axes.iter().position(|a| a.position == (m, n, p)) {
-            self.current_axes = Some(self.axes[pos].id);
-            return;
-        }
-        let mut ax = AxesState::new(self.axes.len() + 1);
-        ax.position = (m, n, p);
-        self.axes.push(ax);
-        self.current_axes = Some(self.axes.last().unwrap().id);
-    }
-
-    /// Total number of series across all axes in this figure.
-    pub fn total_series(&self) -> usize {
-        self.axes.iter().map(|a| a.items.len()).sum()
-    }
-}
-
-/// Manages multiple figures and currently focused figure.
-#[derive(Clone, Debug, Default)]
-pub struct GraphicsState {
-    pub figures: Vec<FigureState>,
-    pub current_figure: Option<usize>,
-}
-
-impl GraphicsState {
-    pub fn get_or_create_figure(&mut self, id: usize) -> &mut FigureState {
-        if let Some(pos) = self.figures.iter().position(|f| f.id == id) {
-            self.current_figure = Some(id);
-            return &mut self.figures[pos];
-        }
-        let fig = FigureState::new(id);
-        self.figures.push(fig);
-        self.current_figure = Some(id);
-        self.figures.last_mut().expect("just pushed")
-    }
-
-    pub fn current_figure_mut(&mut self) -> &mut FigureState {
-        let id = self.current_figure.unwrap_or(1);
-        self.get_or_create_figure(id)
-    }
-
-    pub fn close_figure(&mut self, id: usize) {
-        self.figures.retain(|f| f.id != id);
-        if self.current_figure == Some(id) {
-            self.current_figure = self.figures.last().map(|f| f.id);
-        }
-    }
-
-    pub fn close_all(&mut self) {
-        self.figures.clear();
-        self.current_figure = None;
-    }
-}
-
 /// Result returned by an execution pass.
 #[derive(Clone, Debug)]
 pub struct RunResult {
@@ -241,7 +67,6 @@ pub struct RunResult {
     pub error: Option<String>,
     pub execution_time: Duration,
     pub variables: Vec<VariableRow>,
-    pub graphics: GraphicsState,
     /// Unified plot-engine snapshot taken on the worker thread.
     pub figures: Vec<Arc<rustlab_plot::Figure>>,
     pub paused_at_line: Option<usize>,
@@ -250,7 +75,6 @@ pub struct RunResult {
 /// Persistent MATLAB execution session wrapping the RustLab Interpreter.
 pub struct Session {
     pub interp: Interpreter,
-    pub graphics: Arc<Mutex<GraphicsState>>,
     pub breakpoints: Arc<Mutex<HashSet<usize>>>,
     pub current_line: Arc<Mutex<Option<usize>>>,
     pub custom_output: Arc<Mutex<Vec<String>>>,
@@ -265,32 +89,22 @@ impl Default for Session {
 impl Session {
     pub fn new() -> Self {
         let mut interp = new_interpreter();
-        let graphics = Arc::new(Mutex::new(GraphicsState::default()));
         let breakpoints = Arc::new(Mutex::new(HashSet::new()));
         let current_line = Arc::new(Mutex::new(None));
         let custom_output = Arc::new(Mutex::new(Vec::new()));
 
-        // Register GUI-aware plotting and I/O builtins into interpreter
-        Self::register_gui_builtins(
-            &mut interp,
-            Arc::clone(&graphics),
-            Arc::clone(&custom_output),
-        );
+        // Register GUI-aware I/O builtin into interpreter
+        Self::register_gui_builtins(&mut interp, Arc::clone(&custom_output));
 
         Self {
             interp,
-            graphics,
             breakpoints,
             current_line,
             custom_output,
         }
     }
 
-    fn register_gui_builtins(
-        interp: &mut Interpreter,
-        graphics: Arc<Mutex<GraphicsState>>,
-        custom_output: Arc<Mutex<Vec<String>>>,
-    ) {
+    fn register_gui_builtins(interp: &mut Interpreter, custom_output: Arc<Mutex<Vec<String>>>) {
         let out_disp = Arc::clone(&custom_output);
         interp.register_builtin(
             "disp",
@@ -316,348 +130,6 @@ impl Session {
                 Ok(vec![Value::Double(DenseArray::empty())])
             },
         );
-        let g_plot = Arc::clone(&graphics);
-        interp.register_builtin(
-            "plot",
-            move |args: &[Value], _| -> Result<Vec<Value>, EvalError> {
-                Self::mirror_xy(rustlab_stdlib::plot_builtins::plot_fn, args);
-                let mut g = g_plot.lock().unwrap_or_else(|e| e.into_inner());
-                let fig = g.current_figure_mut();
-                if args.is_empty() {
-                    return Ok(vec![Value::Double(DenseArray::empty())]);
-                }
-                let (x, y) = if args.len() >= 2 {
-                    (Self::extract_vec(&args[0]), Self::extract_vec(&args[1]))
-                } else {
-                    let y = Self::extract_vec(&args[0]);
-                    let x = (1..=y.len()).map(|i| i as f64).collect();
-                    (x, y)
-                };
-                let ax = fig.current_axes_mut();
-                let series_idx = ax.items.len() + 1;
-                let colors: [[u8; 4]; 5] = [
-                    [0, 114, 189, 255],  // MATLAB blue
-                    [217, 83, 25, 255],  // MATLAB orange
-                    [237, 177, 32, 255], // MATLAB yellow
-                    [126, 47, 142, 255], // MATLAB purple
-                    [119, 172, 48, 255], // MATLAB green
-                ];
-                let color = colors[(series_idx - 1) % colors.len()];
-                ax.push_series(PlotItem::Line {
-                    name: format!("Series {series_idx}"),
-                    x,
-                    y,
-                    color,
-                    width: 2.0,
-                });
-                Ok(vec![Value::Double(DenseArray::empty())])
-            },
-        );
-
-        let g_scatter = Arc::clone(&graphics);
-        interp.register_builtin(
-            "scatter",
-            move |args: &[Value], _| -> Result<Vec<Value>, EvalError> {
-                Self::mirror_xy(rustlab_stdlib::plot_builtins::scatter_fn, args);
-                let mut g = g_scatter.lock().unwrap_or_else(|e| e.into_inner());
-                let fig = g.current_figure_mut();
-                let (x, y) = if args.len() >= 2 {
-                    (Self::extract_vec(&args[0]), Self::extract_vec(&args[1]))
-                } else if !args.is_empty() {
-                    let y = Self::extract_vec(&args[0]);
-                    let x = (1..=y.len()).map(|i| i as f64).collect();
-                    (x, y)
-                } else {
-                    (Vec::new(), Vec::new())
-                };
-                let ax = fig.current_axes_mut();
-                ax.push_series(PlotItem::Scatter {
-                    name: format!("Scatter {}", ax.items.len() + 1),
-                    x,
-                    y,
-                    color: [217, 83, 25, 255],
-                    radius: 4.0,
-                });
-                Ok(vec![Value::Double(DenseArray::empty())])
-            },
-        );
-
-        let g_bar = Arc::clone(&graphics);
-        interp.register_builtin(
-            "bar",
-            move |args: &[Value], _| -> Result<Vec<Value>, EvalError> {
-                Self::mirror_xy(rustlab_stdlib::plot_builtins::bar_fn, args);
-                let mut g = g_bar.lock().unwrap_or_else(|e| e.into_inner());
-                let fig = g.current_figure_mut();
-                let (x, y) = if args.len() >= 2 {
-                    (Self::extract_vec(&args[0]), Self::extract_vec(&args[1]))
-                } else if !args.is_empty() {
-                    let y = Self::extract_vec(&args[0]);
-                    let x = (1..=y.len()).map(|i| i as f64).collect();
-                    (x, y)
-                } else {
-                    (Vec::new(), Vec::new())
-                };
-                let ax = fig.current_axes_mut();
-                ax.push_series(PlotItem::Bar {
-                    name: format!("Bar {}", ax.items.len() + 1),
-                    x,
-                    y,
-                    color: [0, 114, 189, 255],
-                });
-                Ok(vec![Value::Double(DenseArray::empty())])
-            },
-        );
-
-        let g_title = Arc::clone(&graphics);
-        interp.register_builtin(
-            "title",
-            move |args: &[Value], _| -> Result<Vec<Value>, EvalError> {
-                Self::mirror(rustlab_stdlib::plot_builtins::title_fn, args);
-                if let Some(s) = args.first().and_then(Self::extract_str) {
-                    let mut g = g_title.lock().unwrap_or_else(|e| e.into_inner());
-                    g.current_figure_mut().title = s;
-                }
-                Ok(vec![Value::Double(DenseArray::empty())])
-            },
-        );
-
-        let g_xlabel = Arc::clone(&graphics);
-        interp.register_builtin(
-            "xlabel",
-            move |args: &[Value], _| -> Result<Vec<Value>, EvalError> {
-                Self::mirror(rustlab_stdlib::plot_builtins::xlabel_fn, args);
-                if let Some(s) = args.first().and_then(Self::extract_str) {
-                    let mut g = g_xlabel.lock().unwrap_or_else(|e| e.into_inner());
-                    g.current_figure_mut().current_axes_mut().x_label = s;
-                }
-                Ok(vec![Value::Double(DenseArray::empty())])
-            },
-        );
-
-        let g_ylabel = Arc::clone(&graphics);
-        interp.register_builtin(
-            "ylabel",
-            move |args: &[Value], _| -> Result<Vec<Value>, EvalError> {
-                Self::mirror(rustlab_stdlib::plot_builtins::ylabel_fn, args);
-                if let Some(s) = args.first().and_then(Self::extract_str) {
-                    let mut g = g_ylabel.lock().unwrap_or_else(|e| e.into_inner());
-                    g.current_figure_mut().current_axes_mut().y_label = s;
-                }
-                Ok(vec![Value::Double(DenseArray::empty())])
-            },
-        );
-
-        let g_grid = Arc::clone(&graphics);
-        interp.register_builtin(
-            "grid",
-            move |args: &[Value], _| -> Result<Vec<Value>, EvalError> {
-                Self::mirror(rustlab_stdlib::plot_builtins::grid_fn, args);
-                let mut g = g_grid.lock().unwrap_or_else(|e| e.into_inner());
-                let fig = g.current_figure_mut();
-                let ax = fig.current_axes_mut();
-                if let Some(s) = args.first().and_then(Self::extract_str) {
-                    if s == "on" {
-                        ax.grid = true;
-                    } else if s == "off" {
-                        ax.grid = false;
-                    }
-                } else {
-                    ax.grid = !ax.grid;
-                }
-                Ok(vec![Value::Double(DenseArray::empty())])
-            },
-        );
-
-        let g_figure = Arc::clone(&graphics);
-        interp.register_builtin(
-            "figure",
-            move |args: &[Value], _| -> Result<Vec<Value>, EvalError> {
-                let _ = rustlab_stdlib::plot_builtins::figure_fn(args, 0);
-                let mut g = g_figure.lock().unwrap_or_else(|e| e.into_inner());
-                let id = args
-                    .first()
-                    .and_then(Self::to_f64_scalar)
-                    .map(|f| f.max(1.0) as usize)
-                    .unwrap_or_else(|| g.figures.iter().map(|f| f.id).max().unwrap_or(0) + 1);
-                g.get_or_create_figure(id);
-                Ok(vec![Value::Double(DenseArray::empty())])
-            },
-        );
-
-        let g_clf = Arc::clone(&graphics);
-        interp.register_builtin(
-            "clf",
-            move |_: &[Value], _: usize| -> Result<Vec<Value>, EvalError> {
-                Self::mirror(rustlab_stdlib::plot_builtins::clf_fn, &[]);
-                let mut g = g_clf.lock().unwrap_or_else(|e| e.into_inner());
-                let fig = g.current_figure_mut();
-                fig.axes.clear();
-                fig.axes.push(AxesState::new(1));
-                fig.current_axes = Some(1);
-                Ok(vec![Value::Double(DenseArray::empty())])
-            },
-        );
-
-        let g_cla = Arc::clone(&graphics);
-        interp.register_builtin(
-            "cla",
-            move |_: &[Value], _: usize| -> Result<Vec<Value>, EvalError> {
-                Self::mirror(rustlab_stdlib::plot_builtins::cla_fn, &[]);
-                let mut g = g_cla.lock().unwrap_or_else(|e| e.into_inner());
-                let fig = g.current_figure_mut();
-                fig.current_axes_mut().items.clear();
-                Ok(vec![Value::Double(DenseArray::empty())])
-            },
-        );
-
-        let g_hold = Arc::clone(&graphics);
-        interp.register_builtin(
-            "hold",
-            move |args: &[Value], _| -> Result<Vec<Value>, EvalError> {
-                Self::mirror(rustlab_stdlib::plot_builtins::hold_fn, args);
-                let mut g = g_hold.lock().unwrap_or_else(|e| e.into_inner());
-                let fig = g.current_figure_mut();
-                let ax = fig.current_axes_mut();
-                if args.is_empty() {
-                    ax.hold = !ax.hold;
-                } else if let Some(s) = args.first().and_then(Self::extract_str) {
-                    ax.hold = s == "on";
-                }
-                Ok(vec![Value::Double(DenseArray::empty())])
-            },
-        );
-
-        let g_subplot = Arc::clone(&graphics);
-        interp.register_builtin(
-            "subplot",
-            move |args: &[Value], _| -> Result<Vec<Value>, EvalError> {
-                Self::mirror(rustlab_stdlib::plot_builtins::subplot_fn, args);
-                let mut g = g_subplot.lock().unwrap_or_else(|e| e.into_inner());
-                let fig = g.current_figure_mut();
-                if args.len() == 3 {
-                    let m = args[0].as_scalar_i64().map_err(|_| EvalError::UserError {
-                        identifier: "RUSTLAB:plot:badArgs".to_string(),
-                        message: "Invalid subplot dimensions.".to_string(),
-                        span: rustlab_parse::Span::default(),
-                    })? as usize;
-                    let n = args[1].as_scalar_i64().map_err(|_| EvalError::UserError {
-                        identifier: "RUSTLAB:plot:badArgs".to_string(),
-                        message: "Invalid subplot dimensions.".to_string(),
-                        span: rustlab_parse::Span::default(),
-                    })? as usize;
-                    let p = if let Ok(val) = args[2].as_scalar_i64() {
-                        val as usize
-                    } else {
-                        let vec = Self::extract_vec(&args[2]);
-                        vec.first().copied().unwrap_or(1.0) as usize
-                    };
-                    fig.subplot(m, n, p);
-                } else if args.len() == 1 {
-                    let mnp = args[0].as_scalar_i64().map_err(|_| EvalError::UserError {
-                        identifier: "RUSTLAB:plot:badArgs".to_string(),
-                        message: "Invalid subplot dimensions.".to_string(),
-                        span: rustlab_parse::Span::default(),
-                    })? as usize;
-                    if (100..=999).contains(&mnp) {
-                        let m = mnp / 100;
-                        let n = (mnp / 10) % 10;
-                        let p = mnp % 10;
-                        fig.subplot(m, n, p);
-                    }
-                }
-                Ok(vec![Value::Double(DenseArray::empty())])
-            },
-        );
-
-        let g_close = Arc::clone(&graphics);
-        interp.register_builtin(
-            "close",
-            move |args: &[Value], _| -> Result<Vec<Value>, EvalError> {
-                let _ = rustlab_stdlib::plot_builtins::close_fn(args, 0);
-                let mut g = g_close.lock().unwrap_or_else(|e| e.into_inner());
-                if let Some(s) = args.first().and_then(Self::extract_str) {
-                    if s == "all" {
-                        g.close_all();
-                        return Ok(vec![Value::Double(DenseArray::empty())]);
-                    }
-                }
-                if let Some(id) = args.first().and_then(Self::to_f64_scalar) {
-                    g.close_figure(id as usize);
-                } else if let Some(curr) = g.current_figure {
-                    g.close_figure(curr);
-                }
-                Ok(vec![Value::Double(DenseArray::empty())])
-            },
-        );
-    }
-
-    fn to_f64_scalar(val: &Value) -> Option<f64> {
-        match val {
-            Value::Double(d) if d.numel() == 1 => d.as_slice().first().copied(),
-            Value::Single(s) if s.numel() == 1 => s.as_slice().first().map(|&x| x as f64),
-            Value::Int32(i) if i.numel() == 1 => i.as_slice().first().map(|&x| x as f64),
-            Value::UInt32(u) if u.numel() == 1 => u.as_slice().first().map(|&x| x as f64),
-            _ => None,
-        }
-    }
-
-    fn extract_vec(val: &Value) -> Vec<f64> {
-        match val {
-            Value::Double(d) => d.as_slice().to_vec(),
-            Value::Single(s) => s.as_slice().iter().map(|&x| x as f64).collect(),
-            Value::Int32(i) => i.as_slice().iter().map(|&x| x as f64).collect(),
-            Value::UInt32(u) => u.as_slice().iter().map(|&x| x as f64).collect(),
-            Value::Int64(i) => i.as_slice().iter().map(|&x| x as f64).collect(),
-            Value::UInt64(u) => u.as_slice().iter().map(|&x| x as f64).collect(),
-            _ => Vec::new(),
-        }
-    }
-
-    fn extract_str(val: &Value) -> Option<String> {
-        match val {
-            Value::Char(c) => Some(c.as_slice().iter().collect()),
-            Value::String(s) => s.as_slice().first().cloned(),
-            _ => None,
-        }
-    }
-
-    /// Ensure the unified plot registry has a current figure, matching
-    /// MATLAB's implicit `gcf` creation on the first graphics command.
-    fn ensure_registry_figure() {
-        rustlab_plot::with_plot_state(|reg| {
-            if reg.current_figure().is_none() {
-                reg.create_figure();
-            }
-        });
-    }
-
-    /// Mirror a two-vector graphics builtin into the unified registry.
-    ///
-    /// The desktop interceptors keep updating `GraphicsState` for the legacy
-    /// painter, but the unified engine is the authority for rendering. This
-    /// adapter normalizes MATLAB's one-argument form (`plot(y)`).
-    fn mirror_xy(f: fn(&[Value], usize) -> Result<Vec<Value>, EvalError>, args: &[Value]) {
-        Self::ensure_registry_figure();
-        match args.len() {
-            0 => {}
-            1 => {
-                let y = Self::extract_vec(&args[0]);
-                let x: Vec<f64> = (1..=y.len()).map(|i| i as f64).collect();
-                let xv = Value::Double(DenseArray::from_vec_unchecked(vec![1, x.len()], x));
-                let yv = Value::Double(DenseArray::from_vec_unchecked(vec![1, y.len()], y));
-                let _ = f(&[xv, yv], 0);
-            }
-            _ => {
-                let _ = f(&args[..2], 0);
-            }
-        }
-    }
-
-    /// Mirror a single-argument graphics builtin into the unified registry.
-    fn mirror(f: fn(&[Value], usize) -> Result<Vec<Value>, EvalError>, args: &[Value]) {
-        Self::ensure_registry_figure();
-        let _ = f(args, 0);
     }
 
     /// Executes code safely with panic isolation and cancellation checking.
@@ -781,11 +253,6 @@ impl Session {
 
         let elapsed = start.elapsed();
         let variables = self.variable_rows();
-        let graphics = self
-            .graphics
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .clone();
         // Snapshot the unified plot registry while still on the worker thread:
         // the registry lives in that thread's thread-local storage.
         let figures = rustlab_plot::snapshot_figures();
@@ -795,7 +262,6 @@ impl Session {
             error,
             execution_time: elapsed,
             variables,
-            graphics,
             figures,
             paused_at_line: None,
         }

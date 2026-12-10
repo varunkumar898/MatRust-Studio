@@ -3,7 +3,8 @@
 use matrust_studio::block_diagram_editor::BlockDiagramEditor;
 use matrust_studio::dock::{DockTree, DropZone, PanelId};
 use matrust_studio::editor::{check_syntax, extract_active_section, find_foldable_blocks};
-use matrust_studio::execution::{PlotItem, Session, WorkerClient, WorkerResponse};
+use matrust_studio::execution::{Session, WorkerClient, WorkerResponse};
+use rustlab_plot::Series;
 use std::collections::HashSet;
 use std::fs::File;
 use std::io::Write;
@@ -55,31 +56,28 @@ fn test_session_plotting_builtins_and_state() {
     let res = session.exec(script, None);
     assert!(res.error.is_none(), "Script error: {:?}", res.error);
 
-    let g = session.graphics.lock().unwrap();
-    assert_eq!(g.figures.len(), 1);
-    let fig = &g.figures[0];
+    assert_eq!(res.figures.len(), 1);
+    let fig = &res.figures[0];
     assert_eq!(fig.id, 1);
     assert_eq!(fig.title, "Test Plot");
     let ax = fig.current_axes().unwrap();
-    assert_eq!(ax.x_label, "Time (s)");
-    assert_eq!(ax.y_label, "Voltage (V)");
+    assert_eq!(ax.xlabel, "Time (s)");
+    assert_eq!(ax.ylabel, "Voltage (V)");
     assert!(ax.grid);
-    assert_eq!(ax.items.len(), 1);
+    assert_eq!(ax.series.len(), 1);
 
-    match &ax.items[0] {
-        PlotItem::Line { x, y, .. } => {
-            assert_eq!(x, &[1.0, 2.0, 3.0]);
-            assert_eq!(y, &[10.0, 20.0, 30.0]);
+    match &ax.series[0] {
+        Series::Line(line) => {
+            assert_eq!(line.x, &[1.0, 2.0, 3.0]);
+            assert_eq!(line.y, &[10.0, 20.0, 30.0]);
         }
-        _ => panic!("Expected PlotItem::Line"),
+        _ => panic!("Expected Series::Line"),
     }
-    drop(g);
 
-    // Test clf clears items
+    // Test clf clears axes
     let res2 = session.exec("clf;", None);
     assert!(res2.error.is_none());
-    let g2 = session.graphics.lock().unwrap();
-    assert_eq!(g2.figures[0].current_axes().unwrap().items.len(), 0);
+    assert_eq!(res2.figures[0].axes.len(), 0);
 }
 
 #[test]
@@ -910,12 +908,11 @@ fn test_s4_scenario1_plot_twice_without_hold_one_tab_two_series() {
     let res = session.exec(script, None);
     assert!(res.error.is_none(), "Execution failed: {:?}", res.error);
 
-    let g = session.graphics.lock().unwrap();
-    assert_eq!(g.figures.len(), 1, "Expected exactly 1 figure tab");
-    let fig = &g.figures[0];
+    assert_eq!(res.figures.len(), 1, "Expected exactly 1 figure tab");
+    let fig = &res.figures[0];
     assert_eq!(fig.axes.len(), 1, "Expected 1 axes in the figure");
     let ax = fig.current_axes().unwrap();
-    assert_eq!(ax.items.len(), 2, "Expected 2 series in the axes");
+    assert_eq!(ax.series.len(), 2, "Expected 2 series in the axes");
 }
 
 /// S4 Scenario 2: subplot(2,1,1) + plot, subplot(2,1,2) + plot ->
@@ -932,21 +929,20 @@ fn test_s4_scenario2_subplot_two_axes_one_tab() {
     let res = session.exec(script, None);
     assert!(res.error.is_none(), "Execution failed: {:?}", res.error);
 
-    let g = session.graphics.lock().unwrap();
-    assert_eq!(g.figures.len(), 1, "Expected exactly 1 figure tab");
-    let fig = &g.figures[0];
+    assert_eq!(res.figures.len(), 1, "Expected exactly 1 figure tab");
+    let fig = &res.figures[0];
     assert_eq!(
         fig.axes.len(),
         2,
         "Expected 2 axes (subplots) in the figure"
     );
     assert_eq!(
-        fig.axes[0].items.len(),
+        fig.axes[0].series.len(),
         1,
         "Expected 1 series in first subplot"
     );
     assert_eq!(
-        fig.axes[1].items.len(),
+        fig.axes[1].series.len(),
         1,
         "Expected 1 series in second subplot"
     );
@@ -965,12 +961,11 @@ fn test_s4_scenario3_two_figures_two_tabs() {
     let res = session.exec(script, None);
     assert!(res.error.is_none(), "Execution failed: {:?}", res.error);
 
-    let g = session.graphics.lock().unwrap();
-    assert_eq!(g.figures.len(), 2, "Expected exactly 2 figure tabs");
-    assert_eq!(g.figures[0].axes.len(), 1);
-    assert_eq!(g.figures[0].current_axes().unwrap().items.len(), 1);
-    assert_eq!(g.figures[1].axes.len(), 1);
-    assert_eq!(g.figures[1].current_axes().unwrap().items.len(), 1);
+    assert_eq!(res.figures.len(), 2, "Expected exactly 2 figure tabs");
+    assert_eq!(res.figures[0].axes.len(), 1);
+    assert_eq!(res.figures[0].current_axes().unwrap().series.len(), 1);
+    assert_eq!(res.figures[1].axes.len(), 1);
+    assert_eq!(res.figures[1].current_axes().unwrap().series.len(), 1);
 }
 
 /// S4 Scenario 4: Plot 10 times without hold -> 1 tab (no tab growth).
@@ -992,15 +987,14 @@ fn test_s4_scenario4_plot_ten_times_no_tab_growth() {
     let res = session.exec(&script, None);
     assert!(res.error.is_none(), "Execution failed: {:?}", res.error);
 
-    let g = session.graphics.lock().unwrap();
     assert_eq!(
-        g.figures.len(),
+        res.figures.len(),
         1,
         "Expected exactly 1 figure tab (no tab growth)"
     );
-    let fig = &g.figures[0];
+    let fig = &res.figures[0];
     assert_eq!(fig.axes.len(), 1);
-    assert_eq!(fig.current_axes().unwrap().items.len(), 1);
+    assert_eq!(fig.current_axes().unwrap().series.len(), 1);
 }
 
 /// S4: subplot grouping - hold on one axes does not affect sibling axes.
@@ -1020,13 +1014,12 @@ fn test_s4_hold_per_axes_independent() {
     let res = session.exec(script, None);
     assert!(res.error.is_none(), "Execution failed: {:?}", res.error);
 
-    let g = session.graphics.lock().unwrap();
-    assert_eq!(g.figures.len(), 1);
-    let fig = &g.figures[0];
+    assert_eq!(res.figures.len(), 1);
+    let fig = &res.figures[0];
     assert_eq!(fig.axes.len(), 2);
-    assert_eq!(fig.axes[0].items.len(), 2, "Held axes keeps both series");
+    assert_eq!(fig.axes[0].series.len(), 2, "Held axes keeps both series");
     assert_eq!(
-        fig.axes[1].items.len(),
+        fig.axes[1].series.len(),
         1,
         "Non-held axes replaced with last series"
     );

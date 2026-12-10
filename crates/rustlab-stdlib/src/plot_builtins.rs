@@ -39,6 +39,42 @@ pub fn figure_fn(args: &[Value], _nargout: usize) -> Result<Vec<Value>, EvalErro
     Ok(vec![Value::scalar(id as f64)])
 }
 
+/// Ensure the registry has a current figure (MATLAB's implicit `gcf`).
+fn ensure_current_figure(reg: &mut rustlab_plot::PlotRegistry) -> Result<&mut Figure, EvalError> {
+    if reg.current_figure().is_none() {
+        reg.create_figure();
+    }
+    reg.current_figure_mut()
+        .ok_or_else(|| user_err("RUSTLAB:plot:noFigure", "No current figure."))
+}
+
+/// Extract `(x, y)` vectors from 1-arg `(y)` or 2-arg `(x, y)` plot calls.
+fn extract_xy_args(args: &[Value], fn_name: &str) -> Result<(Vec<f64>, Vec<f64>), EvalError> {
+    match args.len() {
+        1 => {
+            let y = extract_f64_array(&args[0])?;
+            let y_vec = y.as_slice().to_vec();
+            let x_vec: Vec<f64> = (1..=y_vec.len()).map(|i| i as f64).collect();
+            Ok((x_vec, y_vec))
+        }
+        2 => {
+            let x = extract_f64_array(&args[0])?;
+            let y = extract_f64_array(&args[1])?;
+            if x.as_slice().len() != y.as_slice().len() {
+                return Err(user_err(
+                    "RUSTLAB:plot:emptyData",
+                    "X and Y vectors must have the same length.",
+                ));
+            }
+            Ok((x.as_slice().to_vec(), y.as_slice().to_vec()))
+        }
+        _ => Err(user_err(
+            "RUSTLAB:plot:badArgs",
+            &format!("{fn_name} requires 1 or 2 inputs (y) or (x, y)."),
+        )),
+    }
+}
+
 /// Ensure the current figure has at least one axes; create default axes if
 /// missing (MATLAB creates axes on first plot).
 fn ensure_current_axes(fig: &mut Figure) -> Result<&mut Axes, EvalError> {
@@ -56,33 +92,13 @@ fn ensure_current_axes(fig: &mut Figure) -> Result<&mut Axes, EvalError> {
         .ok_or(user_err("RUSTLAB:plot:noFigure", "No current axes."))
 }
 
-/// `plot(x, y)` — add a line series to the current axes.
+/// `plot(x, y)` or `plot(y)` — add a line series to the current axes.
 pub fn plot_fn(args: &[Value], _nargout: usize) -> Result<Vec<Value>, EvalError> {
-    if args.len() != 2 {
-        return Err(user_err(
-            "RUSTLAB:plot:badArgs",
-            "plot requires exactly 2 inputs (x, y).",
-        ));
-    }
-    let x = extract_f64_array(&args[0])?;
-    let y = extract_f64_array(&args[1])?;
-    if x.as_slice().len() != y.as_slice().len() {
-        return Err(user_err(
-            "RUSTLAB:plot:emptyData",
-            "X and Y vectors must have the same length.",
-        ));
-    }
+    let (x, y) = extract_xy_args(args, "plot")?;
     rustlab_plot::with_plot_state(|reg| {
-        let fig = reg.current_figure_mut().ok_or(user_err(
-            "RUSTLAB:plot:noFigure",
-            "No current figure. Call figure first.",
-        ))?;
+        let fig = ensure_current_figure(reg)?;
         let ax = ensure_current_axes(fig)?;
-        ax.push_series(Series::Line(Line::new(
-            "",
-            x.as_slice().to_vec(),
-            y.as_slice().to_vec(),
-        )));
+        ax.push_series(Series::Line(Line::new("", x, y)));
         Ok::<(), EvalError>(())
     })?;
     Ok(vec![])
@@ -122,65 +138,25 @@ pub fn plot3_fn(args: &[Value], _nargout: usize) -> Result<Vec<Value>, EvalError
     Ok(vec![])
 }
 
-/// `scatter(x, y)` — add a scatter series to the current axes.
+/// `scatter(x, y)` or `scatter(y)` — add a scatter series to the current axes.
 pub fn scatter_fn(args: &[Value], _nargout: usize) -> Result<Vec<Value>, EvalError> {
-    if args.len() != 2 {
-        return Err(user_err(
-            "RUSTLAB:plot:badArgs",
-            "scatter requires exactly 2 inputs (x, y).",
-        ));
-    }
-    let x = extract_f64_array(&args[0])?;
-    let y = extract_f64_array(&args[1])?;
-    if x.as_slice().len() != y.as_slice().len() {
-        return Err(user_err(
-            "RUSTLAB:plot:emptyData",
-            "X and Y vectors must have the same length.",
-        ));
-    }
+    let (x, y) = extract_xy_args(args, "scatter")?;
     rustlab_plot::with_plot_state(|reg| {
-        let fig = reg.current_figure_mut().ok_or(user_err(
-            "RUSTLAB:plot:noFigure",
-            "No current figure. Call figure first.",
-        ))?;
+        let fig = ensure_current_figure(reg)?;
         let ax = ensure_current_axes(fig)?;
-        ax.push_series(Series::Scatter(Scatter::new(
-            "",
-            x.as_slice().to_vec(),
-            y.as_slice().to_vec(),
-        )));
+        ax.push_series(Series::Scatter(Scatter::new("", x, y)));
         Ok::<(), EvalError>(())
     })?;
     Ok(vec![])
 }
 
-/// `bar(x, y)` — add a bar series to the current axes.
+/// `bar(x, y)` or `bar(y)` — add a bar series to the current axes.
 pub fn bar_fn(args: &[Value], _nargout: usize) -> Result<Vec<Value>, EvalError> {
-    if args.len() != 2 {
-        return Err(user_err(
-            "RUSTLAB:plot:badArgs",
-            "bar requires exactly 2 inputs (x, y).",
-        ));
-    }
-    let x = extract_f64_array(&args[0])?;
-    let y = extract_f64_array(&args[1])?;
-    if x.as_slice().len() != y.as_slice().len() {
-        return Err(user_err(
-            "RUSTLAB:plot:emptyData",
-            "X and Y vectors must have the same length.",
-        ));
-    }
+    let (x, y) = extract_xy_args(args, "bar")?;
     rustlab_plot::with_plot_state(|reg| {
-        let fig = reg.current_figure_mut().ok_or(user_err(
-            "RUSTLAB:plot:noFigure",
-            "No current figure. Call figure first.",
-        ))?;
+        let fig = ensure_current_figure(reg)?;
         let ax = ensure_current_axes(fig)?;
-        ax.push_series(Series::Bar(Bar::new(
-            "",
-            x.as_slice().to_vec(),
-            y.as_slice().to_vec(),
-        )));
+        ax.push_series(Series::Bar(Bar::new("", x, y)));
         Ok::<(), EvalError>(())
     })?;
     Ok(vec![])
@@ -230,10 +206,7 @@ pub fn hold_fn(args: &[Value], _nargout: usize) -> Result<Vec<Value>, EvalError>
         0 => {
             // Toggle current axes hold.
             rustlab_plot::with_plot_state(|reg| {
-                let fig = reg.current_figure_mut().ok_or(user_err(
-                    "RUSTLAB:plot:noFigure",
-                    "No current figure. Call figure first.",
-                ))?;
+                let fig = ensure_current_figure(reg)?;
                 let ax = ensure_current_axes(fig)?;
                 ax.hold = !ax.hold;
                 Ok::<(), EvalError>(())
@@ -257,10 +230,7 @@ pub fn hold_fn(args: &[Value], _nargout: usize) -> Result<Vec<Value>, EvalError>
                 }
             };
             rustlab_plot::with_plot_state(|reg| {
-                let fig = reg.current_figure_mut().ok_or(user_err(
-                    "RUSTLAB:plot:noFigure",
-                    "No current figure. Call figure first.",
-                ))?;
+                let fig = ensure_current_figure(reg)?;
                 let ax = ensure_current_axes(fig)?;
                 ax.hold = on;
                 Ok::<(), EvalError>(())
@@ -388,10 +358,7 @@ pub fn cla_fn(args: &[Value], _nargout: usize) -> Result<Vec<Value>, EvalError> 
         return Err(user_err("RUSTLAB:plot:badArgs", "cla accepts no inputs."));
     }
     rustlab_plot::with_plot_state(|reg| {
-        let fig = reg.current_figure_mut().ok_or(user_err(
-            "RUSTLAB:plot:noFigure",
-            "No current figure. Call figure first.",
-        ))?;
+        let fig = ensure_current_figure(reg)?;
         let ax = ensure_current_axes(fig)?;
         ax.series.clear();
         Ok::<(), EvalError>(())
@@ -405,10 +372,7 @@ pub fn clf_fn(args: &[Value], _nargout: usize) -> Result<Vec<Value>, EvalError> 
         return Err(user_err("RUSTLAB:plot:badArgs", "clf accepts no inputs."));
     }
     rustlab_plot::with_plot_state(|reg| {
-        let fig = reg.current_figure_mut().ok_or(user_err(
-            "RUSTLAB:plot:noFigure",
-            "No current figure. Call figure first.",
-        ))?;
+        let fig = ensure_current_figure(reg)?;
         fig.axes.clear();
         fig.current_axes = None;
         Ok::<(), EvalError>(())
@@ -526,10 +490,7 @@ pub fn subplot_fn(args: &[Value], _nargout: usize) -> Result<Vec<Value>, EvalErr
     }
 
     rustlab_plot::with_plot_state(|reg| {
-        let fig = reg.current_figure_mut().ok_or(user_err(
-            "RUSTLAB:plot:noFigure",
-            "No current figure. Call figure first.",
-        ))?;
+        let fig = ensure_current_figure(reg)?;
         if indices.len() == 1 {
             fig.subplot(m, n, indices[0]);
         } else {
@@ -550,10 +511,7 @@ pub fn xlabel_fn(args: &[Value], _nargout: usize) -> Result<Vec<Value>, EvalErro
     }
     let text = extract_string(&args[0])?;
     rustlab_plot::with_plot_state(|reg| {
-        let fig = reg.current_figure_mut().ok_or(user_err(
-            "RUSTLAB:plot:noFigure",
-            "No current figure. Call figure first.",
-        ))?;
+        let fig = ensure_current_figure(reg)?;
         let ax = ensure_current_axes(fig)?;
         ax.xlabel = text;
         Ok::<(), EvalError>(())
@@ -571,10 +529,7 @@ pub fn ylabel_fn(args: &[Value], _nargout: usize) -> Result<Vec<Value>, EvalErro
     }
     let text = extract_string(&args[0])?;
     rustlab_plot::with_plot_state(|reg| {
-        let fig = reg.current_figure_mut().ok_or(user_err(
-            "RUSTLAB:plot:noFigure",
-            "No current figure. Call figure first.",
-        ))?;
+        let fig = ensure_current_figure(reg)?;
         let ax = ensure_current_axes(fig)?;
         ax.ylabel = text;
         Ok::<(), EvalError>(())
@@ -592,10 +547,7 @@ pub fn title_fn(args: &[Value], _nargout: usize) -> Result<Vec<Value>, EvalError
     }
     let text = extract_string(&args[0])?;
     rustlab_plot::with_plot_state(|reg| {
-        let fig = reg.current_figure_mut().ok_or(user_err(
-            "RUSTLAB:plot:noFigure",
-            "No current figure. Call figure first.",
-        ))?;
+        let fig = ensure_current_figure(reg)?;
         fig.title = text;
         Ok::<(), EvalError>(())
     })?;
@@ -714,10 +666,7 @@ pub fn grid_fn(args: &[Value], _nargout: usize) -> Result<Vec<Value>, EvalError>
     }
     if args.is_empty() {
         rustlab_plot::with_plot_state(|reg| {
-            let fig = reg.current_figure_mut().ok_or(user_err(
-                "RUSTLAB:plot:noFigure",
-                "No current figure. Call figure first.",
-            ))?;
+            let fig = ensure_current_figure(reg)?;
             let ax = ensure_current_axes(fig)?;
             ax.grid = !ax.grid;
             Ok::<(), EvalError>(())
@@ -736,10 +685,7 @@ pub fn grid_fn(args: &[Value], _nargout: usize) -> Result<Vec<Value>, EvalError>
         }
     };
     rustlab_plot::with_plot_state(|reg| {
-        let fig = reg.current_figure_mut().ok_or(user_err(
-            "RUSTLAB:plot:noFigure",
-            "No current figure. Call figure first.",
-        ))?;
+        let fig = ensure_current_figure(reg)?;
         let ax = ensure_current_axes(fig)?;
         ax.grid = on;
         Ok::<(), EvalError>(())

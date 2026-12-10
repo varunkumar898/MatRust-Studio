@@ -2,7 +2,6 @@
 //! into real egui shapes without panicking.
 
 use egui::{Pos2, Rect, Vec2};
-use matrust_studio::execution::GraphicsState;
 use matrust_studio::figures::FiguresPanel;
 use matrust_studio::theme::Theme;
 use rustlab_plot::{Axes, Bar, Figure, Histogram, Line, Line3D, Scatter, Series, Surface};
@@ -14,20 +13,13 @@ fn render(figures: &[Arc<Figure>]) -> usize {
         screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(900.0, 650.0))),
         ..Default::default()
     };
-    let mut graphics = GraphicsState::default();
+    let mut figs = figures.to_vec();
     let mut panel = FiguresPanel::default();
     let mut close = None;
     let mut new_figure = false;
     let output = ctx.run(raw, |ctx| {
         egui::CentralPanel::default().show(ctx, |ui| {
-            panel.show(
-                ui,
-                &Theme::dark(),
-                &mut graphics,
-                figures,
-                &mut close,
-                &mut new_figure,
-            );
+            panel.show(ui, &Theme::dark(), &mut figs, &mut close, &mut new_figure);
         });
     });
     output.shapes.len()
@@ -104,8 +96,8 @@ fn painter_draws_surface_and_line3d() {
 }
 
 #[test]
-fn empty_figure_list_falls_back_without_panicking() {
-    // No unified snapshots: the legacy painter must still render its hint.
+fn empty_figure_list_renders_placeholder_without_panicking() {
+    // Empty figure list renders the unified placeholder without panicking.
     let shapes = render(&[]);
-    assert!(shapes > 0, "legacy fallback should paint the canvas");
+    assert!(shapes > 0, "unified placeholder should paint the canvas");
 }

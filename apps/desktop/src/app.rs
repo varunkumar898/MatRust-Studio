@@ -15,7 +15,7 @@ use crate::command_window::CommandWindow;
 use crate::current_folder::CurrentFolderPanel;
 use crate::dock::{DockTree, PanelId};
 use crate::editor::{extract_active_section, EditorPanel};
-use crate::execution::{GraphicsState, VariableRow, WorkerClient, WorkerResponse};
+use crate::execution::{VariableRow, WorkerClient, WorkerResponse};
 use crate::figures::FiguresPanel;
 use crate::help_panel::HelpPanel;
 use crate::math_gallery::MathGalleryPanel;
@@ -57,7 +57,6 @@ pub struct MatStudioApp {
     pub block_diagram_editor: BlockDiagramEditor,
 
     pub worker: WorkerClient,
-    pub graphics: GraphicsState,
     pub figures: Vec<Arc<rustlab_plot::Figure>>,
     pub variables: Vec<VariableRow>,
 
@@ -104,8 +103,7 @@ impl Default for MatStudioApp {
             block_diagram_editor: BlockDiagramEditor::default(),
 
             worker: WorkerClient::new(),
-            graphics: GraphicsState::default(),
-            figures: Vec::new(),
+            figures: vec![Arc::new(rustlab_plot::Figure::new(1))],
             variables: Vec::new(),
 
             active_top_tab: TopTab::Home,
@@ -322,8 +320,7 @@ impl MatStudioApp {
             let addons_panel = &mut self.addons_panel;
             let math_gallery_panel = &mut self.math_gallery_panel;
             let block_diagram_editor = &mut self.block_diagram_editor;
-            let graphics = &mut self.graphics;
-            let figures = &self.figures;
+            let figures = &mut self.figures;
 
             let mut on_open_gallery_item: Option<(&'static str, &'static str)> = None;
 
@@ -361,7 +358,6 @@ impl MatStudioApp {
                         figures_panel.show(
                             body_ui,
                             &theme,
-                            graphics,
                             figures,
                             &mut on_close_figure,
                             &mut on_new_figure,
@@ -423,7 +419,6 @@ impl MatStudioApp {
                 self.statusbar.status = EngineStatus::Ready;
             }
             if let Some(id) = on_close_figure {
-                self.graphics.close_figure(id);
                 self.worker.close_figure(id);
                 self.figures.retain(|f| f.id != id);
                 if let Some(first) = self.figures.first() {
@@ -484,8 +479,8 @@ impl MatStudioApp {
                         self.command_window.push_error(err);
                     }
                     self.variables = result.variables;
-                    self.graphics = result.graphics;
                     self.figures = result.figures;
+                    self.figures_panel.clear_saved_limits();
                 }
                 WorkerResponse::BreakpointHit {
                     line, variables, ..
@@ -544,7 +539,6 @@ impl MatStudioApp {
             }
             AppAction::CloseFigure => {
                 let id = self.figures_panel.selected_figure_id;
-                self.graphics.close_figure(id);
                 self.worker.close_figure(id);
                 self.figures.retain(|f| f.id != id);
                 if let Some(first) = self.figures.first() {

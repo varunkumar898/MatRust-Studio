@@ -378,10 +378,11 @@ fn test_perform_action_clears_the_named_scope_only() {
     assert!(app.command_window.logs.is_empty());
     assert_eq!(app.command_window.history, vec!["y = 2".to_string()]);
 
-    app.graphics.get_or_create_figure(1);
+    app.figures
+        .push(std::sync::Arc::new(rustlab_plot::Figure::new(1)));
     app.figures_panel.selected_figure_id = 1;
     app.perform_action(matrust_studio::actions::AppAction::CloseFigure);
-    assert!(app.graphics.figures.is_empty());
+    assert!(app.figures.is_empty());
 }
 
 #[test]

@@ -37,7 +37,7 @@ current_folder::tests::opening_a_folder_sets_project_and_browse_root: test
 current_folder::tests::toggle_tree_node_flips_expansion: test
 current_folder::tests::tree_totals_count_visible_entries_and_invalidate_on_new_files: test
 current_folder::tests::tree_totals_respect_hidden_toggle_and_expand_state_resets: test
-empty_figure_list_falls_back_without_panicking: test
+empty_figure_list_renders_placeholder_without_panicking: test
 empty_session_snapshots_no_figures: test
 every_registered_builtin_has_docs_and_help: test
 execution_snapshots_unified_figure: test

@@ -224,3 +224,29 @@ fn test_clc_and_clear_command_syntax() {
     interp.eval_script("clear;").unwrap();
     assert!(interp.env.get("y").is_none());
 }
+
+#[test]
+fn test_lb4_clc_sets_flag_and_clears_prior_output_in_script() {
+    let mut interp = Interpreter::new();
+    interp.eval_script("10 + 1\nclc;\n20 + 2").unwrap();
+    assert!(
+        interp.clc_requested,
+        "clc_requested must be true after executing clc"
+    );
+    assert!(
+        !interp.output_log.iter().any(|l| l.contains("11")),
+        "prior output before clc must be cleared: {:?}",
+        interp.output_log
+    );
+    assert!(
+        interp.output_log.iter().any(|l| l.contains("22")),
+        "output after clc must be preserved: {:?}",
+        interp.output_log
+    );
+
+    interp.eval_script("x = 1;").unwrap();
+    assert!(
+        !interp.clc_requested,
+        "clc_requested must reset on subsequent eval_script calls without clc"
+    );
+}

@@ -370,3 +370,68 @@ fn test_b2_inv_and_mldivide_singular_matrix_returns_inf() {
         panic!("expected double matrix");
     }
 }
+
+#[test]
+fn test_lb1_mldivide_scalar_left_divides_matrix() {
+    let res = eval_matlab("2 \\ [4 6; 8 10]")
+        .expect("scalar \\ matrix must succeed")
+        .expect("value");
+    if let rustlab_math::Value::Double(arr) = res {
+        assert_eq!(arr.shape(), &[2, 2]);
+        assert!((arr.as_slice()[0] - 2.0).abs() < 1e-12);
+        assert!((arr.as_slice()[1] - 4.0).abs() < 1e-12);
+        assert!((arr.as_slice()[2] - 3.0).abs() < 1e-12);
+        assert!((arr.as_slice()[3] - 5.0).abs() < 1e-12);
+    } else {
+        panic!("expected double matrix");
+    }
+}
+
+#[test]
+fn test_lb2_inv_scalar_empty_and_nonsquare() {
+    let scalar = eval_matlab("inv(4)")
+        .expect("inv(4) must succeed")
+        .expect("val");
+    assert!((scalar.as_scalar_f64().unwrap() - 0.25).abs() < 1e-12);
+
+    let empty = eval_matlab("inv([])")
+        .expect("inv([]) must succeed")
+        .expect("val");
+    assert_eq!(empty.shape(), &[0, 0]);
+
+    let mut interp = new_interpreter();
+    let err = interp
+        .eval_script("inv([1 2 3])")
+        .expect_err("inv of non-square matrix must error");
+    let msg = err.to_string();
+    assert!(
+        msg.contains("square"),
+        "expected non-square error message, got: {msg}"
+    );
+}
+
+#[test]
+fn test_lb3_dimension_mismatch_error_reports_shapes_and_identifier() {
+    let mut interp = new_interpreter();
+    let err_add = interp
+        .eval_script("[1 2] + [1 2 3]")
+        .expect_err("dimension mismatch must fail");
+    let msg_add = err_add.to_string();
+    assert!(
+        msg_add.contains("MATLAB:dimagree"),
+        "expected MATLAB:dimagree, got: {msg_add}"
+    );
+    assert!(
+        msg_add.contains("[1, 2]") && msg_add.contains("[1, 3]"),
+        "expected shapes in dimension error message, got: {msg_add}"
+    );
+
+    let err_bs = interp
+        .eval_script("[1 2; 3 4] \\ [1; 2; 3]")
+        .expect_err("A\\b dimension mismatch must fail");
+    let msg_bs = err_bs.to_string();
+    assert!(
+        msg_bs.contains("2x2") && msg_bs.contains("[3, 1]"),
+        "expected matrix shapes in A\\b error message, got: {msg_bs}"
+    );
+}

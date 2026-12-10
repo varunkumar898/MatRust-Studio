@@ -48,6 +48,10 @@ pub fn mldivide_fn(args: &[Value], _nargout: usize) -> Result<Vec<Value>, EvalEr
     if args.len() < 2 {
         return Err(user_err("MATLAB:minrhs", "\\ requires 2 inputs: A \\ b."));
     }
+    if args[0].is_scalar() {
+        let out = args[0].dot_left_div(&args[1]).map_err(math_err)?;
+        return Ok(vec![out]);
+    }
     let a_arr = extract_f64_array(&args[0])?;
     let b_arr = extract_f64_array(&args[1])?;
 
@@ -65,7 +69,7 @@ pub fn mldivide_fn(args: &[Value], _nargout: usize) -> Result<Vec<Value>, EvalEr
     if b_shp[0] != m {
         return Err(user_err(
             "MATLAB:dimagree",
-            "Matrix dimensions must agree in A \\ b.",
+            &format!("Matrix dimensions must agree in A \\ b ({m}x{n} vs {b_shp:?})."),
         ));
     }
     let n_rhs = if b_shp.len() > 1 { b_shp[1] } else { 1 };

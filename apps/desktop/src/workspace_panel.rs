@@ -25,7 +25,6 @@ impl WorkspacePanel {
             // Header toolbar. Clear Workspace wraps below the title in a
             // narrow panel instead of overlapping Refresh.
             ui.horizontal_wrapped(|ui| {
-                ui.heading("Workspace");
                 let refresh = ui.button("Refresh").on_hover_text("Refresh variable list");
                 let _ = crate::ui_registry::register(
                     ui.ctx(),

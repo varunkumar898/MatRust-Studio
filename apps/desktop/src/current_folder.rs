@@ -248,7 +248,6 @@ impl CurrentFolderPanel {
             // Header bar. Wrapping keeps every control reachable in a narrow
             // dock column (for example at 125% or 150% display scaling).
             ui.horizontal_wrapped(|ui| {
-                ui.heading("Current Folder");
                 let hidden = ui.checkbox(&mut self.show_hidden, "Hidden");
                 let _ = crate::ui_registry::register(
                     ui.ctx(),

@@ -695,7 +695,337 @@ impl Default for MathGalleryPanel {
 }
 
 impl MathGalleryPanel {
-    /// Renders the Math Gallery interactive panel.
+    fn filtered_items(&self) -> Vec<&'static GalleryItem> {
+        let q = self.search_query.trim().to_lowercase();
+        GALLERY_ITEMS
+            .iter()
+            .filter(|item| {
+                if let Some(domain) = self.selected_domain {
+                    if item.domain != domain {
+                        return false;
+                    }
+                }
+                if !q.is_empty() {
+                    let text = format!("{} {} {}", item.title, item.domain, item.description)
+                        .to_lowercase();
+                    if !text.contains(&q) {
+                        return false;
+                    }
+                }
+                true
+            })
+            .collect()
+    }
+
+    fn render_filter_bar(&mut self, ui: &mut Ui, theme: &Theme) {
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("Search:").size(12.0));
+            let search_box = egui::TextEdit::singleline(&mut self.search_query)
+                .hint_text("Filter examples...")
+                .desired_width((ui.available_width() - 60.0).max(80.0));
+            ui.add(search_box);
+            if !self.search_query.is_empty() && ui.button("Clear").clicked() {
+                self.search_query.clear();
+            }
+        });
+
+        let domains = &[
+            "All",
+            "Calculus",
+            "ODE",
+            "Linear Algebra",
+            "Signal Processing",
+            "Optimization",
+            "Fractals & Chaos",
+        ];
+        ui.horizontal_wrapped(|ui| {
+            for &d in domains {
+                let is_active = match self.selected_domain {
+                    None => d == "All",
+                    Some(sel) => sel == d,
+                };
+                let text = RichText::new(d).size(11.0);
+                let btn = if is_active {
+                    egui::Button::new(text.color(Color32::WHITE)).fill(theme.accent)
+                } else {
+                    egui::Button::new(text.color(theme.text_secondary))
+                };
+                if ui.add(btn).clicked() {
+                    if d == "All" {
+                        self.selected_domain = None;
+                    } else {
+                        self.selected_domain = Some(d);
+                    }
+                }
+            }
+        });
+    }
+
+    fn render_programs_scroll(
+        &mut self,
+        ui: &mut Ui,
+        theme: &Theme,
+        matching_items: &[&'static GalleryItem],
+        max_height: f32,
+    ) {
+        ScrollArea::vertical()
+            .id_salt("gallery_items_list")
+            .auto_shrink([false, false])
+            .max_height(max_height)
+            .show(ui, |ui| {
+                ui.label(
+                    RichText::new(format!("Programs ({})", matching_items.len()))
+                        .size(11.0)
+                        .strong()
+                        .color(theme.text_secondary),
+                );
+                ui.add_space(4.0);
+
+                for item in matching_items {
+                    let is_selected = self.selected_item_id == Some(item.id);
+                    let bg = if is_selected {
+                        theme.active_tab
+                    } else {
+                        Color32::TRANSPARENT
+                    };
+
+                    egui::Frame::NONE
+                        .fill(bg)
+                        .inner_margin(6.0)
+                        .corner_radius(4.0)
+                        .show(ui, |ui| {
+                            ui.vertical(|ui| {
+                                let title_color = if is_selected {
+                                    theme.accent
+                                } else {
+                                    theme.text_primary
+                                };
+                                if ui
+                                    .selectable_label(
+                                        is_selected,
+                                        RichText::new(item.title)
+                                            .size(13.0)
+                                            .color(title_color)
+                                            .strong(),
+                                    )
+                                    .clicked()
+                                {
+                                    self.selected_item_id = Some(item.id);
+                                }
+                                ui.horizontal(|ui| {
+                                    ui.label(
+                                        RichText::new(item.domain).size(10.0).color(theme.accent),
+                                    );
+                                    let snippet = if item.description.len() > 50 {
+                                        format!("• {}...", &item.description[..47])
+                                    } else {
+                                        format!("• {}", item.description)
+                                    };
+                                    ui.label(
+                                        RichText::new(snippet)
+                                            .size(10.0)
+                                            .color(theme.text_secondary),
+                                    );
+                                });
+                            });
+                        });
+                    ui.separator();
+                }
+            });
+    }
+
+    fn render_selected_detail(
+        &self,
+        ui: &mut Ui,
+        theme: &Theme,
+        matching_items: &[&'static GalleryItem],
+        max_height: f32,
+        on_open_in_editor: &mut Option<(&'static str, &'static str)>,
+        on_run_script: &mut Option<String>,
+    ) {
+        let selected = matching_items
+            .iter()
+            .find(|i| Some(i.id) == self.selected_item_id)
+            .copied()
+            .or_else(|| matching_items.first().copied());
+
+        if let Some(item) = selected {
+            ScrollArea::vertical()
+                .id_salt("gallery_detail_scroll")
+                .auto_shrink([false, false])
+                .max_height(max_height)
+                .show(ui, |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.heading(
+                            RichText::new(item.title)
+                                .size(17.0)
+                                .color(theme.text_primary),
+                        );
+                        ui.label(
+                            RichText::new(format!("[{}]", item.domain))
+                                .size(12.0)
+                                .color(theme.accent),
+                        );
+                        ui.label(
+                            RichText::new("[Verified Numerical Simulation]")
+                                .size(11.0)
+                                .color(Color32::from_rgb(46, 160, 67)),
+                        );
+                    });
+
+                    ui.add_space(4.0);
+                    egui::Frame::NONE
+                        .fill(theme.panel_bg)
+                        .stroke(egui::Stroke::new(1.0_f32, theme.border))
+                        .corner_radius(4.0)
+                        .inner_margin(8.0)
+                        .show(ui, |ui| {
+                            ui.label(
+                                RichText::new(item.description)
+                                    .size(13.0)
+                                    .color(theme.text_primary),
+                            );
+                        });
+
+                    ui.add_space(6.0);
+
+                    ui.horizontal_wrapped(|ui| {
+                        let run_btn = egui::Button::new(
+                            RichText::new("▶  Run in Engine")
+                                .size(13.0)
+                                .color(Color32::WHITE)
+                                .strong(),
+                        )
+                        .fill(theme.accent)
+                        .min_size(egui::vec2(120.0, 26.0));
+
+                        if ui
+                            .add(run_btn)
+                            .on_hover_text(
+                                "Execute simulation script in engine worker and display output in Figures",
+                            )
+                            .clicked()
+                        {
+                            *on_run_script = Some(item.script.to_string());
+                        }
+
+                        let edit_btn = egui::Button::new(
+                            RichText::new("Open in Editor")
+                                .size(13.0)
+                                .color(theme.text_primary),
+                        )
+                        .min_size(egui::vec2(110.0, 26.0));
+
+                        if ui
+                            .add(edit_btn)
+                            .on_hover_text("Open complete .m source in new Editor scratch tab")
+                            .clicked()
+                        {
+                            *on_open_in_editor = Some((item.title, item.script));
+                        }
+
+                        let copy_btn = egui::Button::new(
+                            RichText::new("Copy Code")
+                                .size(13.0)
+                                .color(theme.text_secondary),
+                        )
+                        .min_size(egui::vec2(90.0, 26.0));
+
+                        if ui
+                            .add(copy_btn)
+                            .on_hover_text("Copy MATLAB code to clipboard")
+                            .clicked()
+                        {
+                            ui.ctx().copy_text(item.script.to_string());
+                        }
+                    });
+
+                    ui.add_space(6.0);
+
+                    egui::Frame::NONE
+                        .fill(Color32::from_rgba_unmultiplied(0, 114, 189, 20))
+                        .stroke(egui::Stroke::new(1.0_f32, theme.accent))
+                        .corner_radius(4.0)
+                        .inner_margin(8.0)
+                        .show(ui, |ui| {
+                            ui.horizontal_wrapped(|ui| {
+                                ui.label(
+                                    RichText::new("Numerical Verification:")
+                                        .size(11.0)
+                                        .strong()
+                                        .color(theme.accent),
+                                );
+                                ui.label(
+                                    RichText::new(item.expected_answer)
+                                        .size(11.0)
+                                        .color(theme.text_primary),
+                                );
+                            });
+                            ui.label(
+                                RichText::new(format!("Script reference: {}", item.doc_path))
+                                    .size(10.0)
+                                    .color(theme.text_secondary),
+                            );
+                        });
+
+                    ui.add_space(6.0);
+                    ui.label(
+                        RichText::new("MATLAB Program Code:")
+                            .size(12.0)
+                            .color(theme.text_secondary)
+                            .strong(),
+                    );
+
+                    let mut code_str = item.script.to_string();
+                    let code_rows = code_str.lines().count().max(16);
+                    ui.add(
+                        egui::TextEdit::multiline(&mut code_str)
+                            .font(egui::TextStyle::Monospace)
+                            .code_editor()
+                            .desired_width(ui.available_width() - 8.0)
+                            .desired_rows(code_rows),
+                    );
+                });
+        } else {
+            ui.centered_and_justified(|ui| {
+                ui.label("No example matching search filter.");
+            });
+        }
+    }
+
+    /// Left-dock catalog renderer for `PanelId::GalleryPrograms`.
+    pub fn show_programs_list(&mut self, ui: &mut Ui, theme: &Theme) {
+        ui.vertical(|ui| {
+            self.render_filter_bar(ui, theme);
+            ui.separator();
+            let matching = self.filtered_items();
+            let avail_h = ui.available_height().max(120.0);
+            self.render_programs_scroll(ui, theme, &matching, avail_h);
+        });
+    }
+
+    /// Center-dock detail & code renderer for `PanelId::MathGallery` when
+    /// `GalleryPrograms` is docked separately.
+    pub fn show_detail_and_code(
+        &mut self,
+        ui: &mut Ui,
+        theme: &Theme,
+        on_open_in_editor: &mut Option<(&'static str, &'static str)>,
+        on_run_script: &mut Option<String>,
+    ) {
+        let matching = self.filtered_items();
+        let avail_h = ui.available_height().max(160.0);
+        self.render_selected_detail(
+            ui,
+            theme,
+            &matching,
+            avail_h,
+            on_open_in_editor,
+            on_run_script,
+        );
+    }
+
+    /// Renders the combined Math Gallery interactive panel.
     pub fn show(
         &mut self,
         ui: &mut Ui,
@@ -704,87 +1034,10 @@ impl MathGalleryPanel {
         on_run_script: &mut Option<String>,
     ) {
         ui.vertical(|ui| {
-            // Header
-            ui.horizontal(|ui| {
-                ui.heading(RichText::new("Math Gallery").color(theme.text_primary));
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.label(
-                        RichText::new(format!("{} Verified Programs", GALLERY_ITEMS.len()))
-                            .size(11.0)
-                            .color(theme.text_secondary),
-                    );
-                });
-            });
+            self.render_filter_bar(ui, theme);
             ui.separator();
 
-            // Search and Domain Filter Bar
-            ui.horizontal(|ui| {
-                ui.label(RichText::new("Search:").size(13.0));
-                let search_box = egui::TextEdit::singleline(&mut self.search_query)
-                    .hint_text("Filter examples by name, formula, or math area...")
-                    .desired_width(ui.available_width() - 80.0);
-                ui.add(search_box);
-                if !self.search_query.is_empty() && ui.button("Clear").clicked() {
-                    self.search_query.clear();
-                }
-            });
-
-            // Domain Selector Chips
-            let domains = &[
-                "All",
-                "Calculus",
-                "ODE",
-                "Linear Algebra",
-                "Signal Processing",
-                "Optimization",
-                "Fractals & Chaos",
-            ];
-            ui.horizontal_wrapped(|ui| {
-                for &d in domains {
-                    let is_active = match self.selected_domain {
-                        None => d == "All",
-                        Some(sel) => sel == d,
-                    };
-                    let text = RichText::new(d).size(12.0);
-                    let btn = if is_active {
-                        egui::Button::new(text.color(Color32::WHITE)).fill(theme.accent)
-                    } else {
-                        egui::Button::new(text.color(theme.text_secondary))
-                    };
-                    if ui.add(btn).clicked() {
-                        if d == "All" {
-                            self.selected_domain = None;
-                        } else {
-                            self.selected_domain = Some(d);
-                        }
-                    }
-                }
-            });
-
-            ui.separator();
-
-            // Filter items
-            let q = self.search_query.trim().to_lowercase();
-            let matching_items: Vec<&'static GalleryItem> = GALLERY_ITEMS
-                .iter()
-                .filter(|item| {
-                    if let Some(domain) = self.selected_domain {
-                        if item.domain != domain {
-                            return false;
-                        }
-                    }
-                    if !q.is_empty() {
-                        let text = format!("{} {} {}", item.title, item.domain, item.description)
-                            .to_lowercase();
-                        if !text.contains(&q) {
-                            return false;
-                        }
-                    }
-                    true
-                })
-                .collect();
-
-            // Split into Catalog List (Left) and Detail View (Right) filling 100% of the available panel height
+            let matching_items = self.filtered_items();
             let avail_rect = ui.available_rect_before_wrap();
             let avail_height = avail_rect.height().max(160.0);
             let total_width = avail_rect.width();
@@ -798,10 +1051,7 @@ impl MathGalleryPanel {
                 egui::vec2(right_width, avail_height),
             );
 
-            // Reserve the entire space in the parent ui
             ui.allocate_rect(avail_rect, egui::Sense::hover());
-
-            // Draw clean vertical divider between list and detail pane
             ui.painter().line_segment(
                 [
                     egui::pos2(avail_rect.min.x + left_width + 6.0, avail_rect.min.y),
@@ -813,243 +1063,26 @@ impl MathGalleryPanel {
                 egui::Stroke::new(1.0_f32, theme.border),
             );
 
-            // --- Left: Item List ---
             let mut left_ui = ui.new_child(
                 egui::UiBuilder::default()
                     .max_rect(left_rect)
                     .layout(egui::Layout::top_down(egui::Align::LEFT)),
             );
-            ScrollArea::vertical()
-                .id_salt("gallery_items_list")
-                .auto_shrink([false, false])
-                .max_height(avail_height)
-                .show(&mut left_ui, |ui| {
-                    ui.label(
-                        RichText::new(format!("Programs ({})", matching_items.len()))
-                            .size(11.0)
-                            .strong()
-                            .color(theme.text_secondary),
-                    );
-                    ui.add_space(4.0);
+            self.render_programs_scroll(&mut left_ui, theme, &matching_items, avail_height);
 
-                    for item in &matching_items {
-                        let is_selected = self.selected_item_id == Some(item.id);
-                        let bg = if is_selected {
-                            theme.active_tab
-                        } else {
-                            Color32::TRANSPARENT
-                        };
-
-                        egui::Frame::NONE
-                            .fill(bg)
-                            .inner_margin(6.0)
-                            .corner_radius(4.0)
-                            .show(ui, |ui| {
-                                ui.vertical(|ui| {
-                                    let title_color = if is_selected {
-                                        theme.accent
-                                    } else {
-                                        theme.text_primary
-                                    };
-                                    if ui
-                                        .selectable_label(
-                                            is_selected,
-                                            RichText::new(item.title)
-                                                .size(13.0)
-                                                .color(title_color)
-                                                .strong(),
-                                        )
-                                        .clicked()
-                                    {
-                                        self.selected_item_id = Some(item.id);
-                                    }
-                                    ui.horizontal(|ui| {
-                                        ui.label(
-                                            RichText::new(item.domain)
-                                                .size(10.0)
-                                                .color(theme.accent),
-                                        );
-                                        let snippet = if item.description.len() > 50 {
-                                            format!("• {}...", &item.description[..47])
-                                        } else {
-                                            format!("• {}", item.description)
-                                        };
-                                        ui.label(
-                                            RichText::new(snippet)
-                                                .size(10.0)
-                                                .color(theme.text_secondary),
-                                        );
-                                    });
-                                });
-                            });
-                        ui.separator();
-                    }
-                });
-
-            // --- Right: Details & Code Preview ---
             let mut right_ui = ui.new_child(
                 egui::UiBuilder::default()
                     .max_rect(right_rect)
                     .layout(egui::Layout::top_down(egui::Align::LEFT)),
             );
-
-            let selected = matching_items
-                .iter()
-                .find(|i| Some(i.id) == self.selected_item_id)
-                .copied()
-                .or_else(|| matching_items.first().copied());
-
-            if let Some(item) = selected {
-                ScrollArea::vertical()
-                    .id_salt("gallery_detail_scroll")
-                    .auto_shrink([false, false])
-                    .max_height(avail_height)
-                    .show(&mut right_ui, |ui| {
-                        // Title & Domain Badges
-                        ui.horizontal(|ui| {
-                            ui.heading(
-                                RichText::new(item.title)
-                                    .size(18.0)
-                                    .color(theme.text_primary),
-                            );
-                            ui.label(
-                                RichText::new(format!("[{}]", item.domain))
-                                    .size(12.0)
-                                    .color(theme.accent),
-                            );
-                            ui.label(
-                                RichText::new("[Verified Numerical Simulation]")
-                                    .size(11.0)
-                                    .color(Color32::from_rgb(46, 160, 67)),
-                            );
-                        });
-
-                        ui.add_space(4.0);
-                        // Description card
-                        egui::Frame::NONE
-                            .fill(theme.panel_bg)
-                            .stroke(egui::Stroke::new(1.0_f32, theme.border))
-                            .corner_radius(4.0)
-                            .inner_margin(8.0)
-                            .show(ui, |ui| {
-                                ui.label(
-                                    RichText::new(item.description)
-                                        .size(13.0)
-                                        .color(theme.text_primary),
-                                );
-                            });
-
-                        ui.add_space(6.0);
-
-                        // Actions Row
-                        ui.horizontal(|ui| {
-                            let run_btn = egui::Button::new(
-                                RichText::new("▶  Run in Engine")
-                                    .size(13.0)
-                                    .color(Color32::WHITE)
-                                    .strong(),
-                            )
-                            .fill(theme.accent)
-                            .min_size(egui::vec2(120.0, 26.0));
-
-                            if ui
-                                .add(run_btn)
-                                .on_hover_text(
-                                    "Execute simulation script in engine worker and display output \
-                                     in Figures",
-                                )
-                                .clicked()
-                            {
-                                *on_run_script = Some(item.script.to_string());
-                            }
-
-                            ui.add_space(4.0);
-
-                            let edit_btn = egui::Button::new(
-                                RichText::new("Open in Editor")
-                                    .size(13.0)
-                                    .color(theme.text_primary),
-                            )
-                            .min_size(egui::vec2(110.0, 26.0));
-
-                            if ui
-                                .add(edit_btn)
-                                .on_hover_text("Open complete .m source in new Editor scratch tab")
-                                .clicked()
-                            {
-                                *on_open_in_editor = Some((item.title, item.script));
-                            }
-
-                            ui.add_space(4.0);
-
-                            let copy_btn = egui::Button::new(
-                                RichText::new("Copy Code")
-                                    .size(13.0)
-                                    .color(theme.text_secondary),
-                            )
-                            .min_size(egui::vec2(90.0, 26.0));
-
-                            if ui
-                                .add(copy_btn)
-                                .on_hover_text("Copy MATLAB code to clipboard")
-                                .clicked()
-                            {
-                                ui.ctx().copy_text(item.script.to_string());
-                            }
-                        });
-
-                        ui.add_space(6.0);
-
-                        // Verification Benchmark Box
-                        egui::Frame::NONE
-                            .fill(Color32::from_rgba_unmultiplied(0, 114, 189, 20))
-                            .stroke(egui::Stroke::new(1.0_f32, theme.accent))
-                            .corner_radius(4.0)
-                            .inner_margin(8.0)
-                            .show(ui, |ui| {
-                                ui.horizontal(|ui| {
-                                    ui.label(
-                                        RichText::new("Numerical Verification:")
-                                            .size(11.0)
-                                            .strong()
-                                            .color(theme.accent),
-                                    );
-                                    ui.label(
-                                        RichText::new(item.expected_answer)
-                                            .size(11.0)
-                                            .color(theme.text_primary),
-                                    );
-                                });
-                                ui.label(
-                                    RichText::new(format!("Script reference: {}", item.doc_path))
-                                        .size(10.0)
-                                        .color(theme.text_secondary),
-                                );
-                            });
-
-                        ui.add_space(6.0);
-                        ui.label(
-                            RichText::new("MATLAB Program Code:")
-                                .size(12.0)
-                                .color(theme.text_secondary)
-                                .strong(),
-                        );
-
-                        let mut code_str = item.script.to_string();
-                        let code_rows = code_str.lines().count().max(16);
-                        ui.add(
-                            egui::TextEdit::multiline(&mut code_str)
-                                .font(egui::TextStyle::Monospace)
-                                .code_editor()
-                                .desired_width(ui.available_width() - 8.0)
-                                .desired_rows(code_rows),
-                        );
-                    });
-            } else {
-                right_ui.centered_and_justified(|ui| {
-                    ui.label("No example matching search filter.");
-                });
-            }
+            self.render_selected_detail(
+                &mut right_ui,
+                theme,
+                &matching_items,
+                avail_height,
+                on_open_in_editor,
+                on_run_script,
+            );
         });
     }
 }

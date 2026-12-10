@@ -16,8 +16,10 @@ use egui::{vec2, Pos2, Rect, Ui};
 /// Minimum panel sizes from the layout contract (C2), one row per panel.
 pub const PANEL_MIN: &[(PanelId, f32, f32)] = &[
     (PanelId::CurrentFolder, 220.0, 160.0),
+    (PanelId::GalleryPrograms, 200.0, 140.0),
     (PanelId::Workspace, 220.0, 140.0),
     (PanelId::Editor, 360.0, 240.0),
+    (PanelId::MathGallery, 320.0, 200.0),
     (PanelId::BlockDiagram, 400.0, 300.0),
     (PanelId::CommandWindow, 360.0, 160.0),
     (PanelId::Help, 280.0, 200.0),

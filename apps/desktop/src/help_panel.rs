@@ -358,12 +358,6 @@ impl HelpPanel {
     /// Renders the Help & Documentation panel UI.
     pub fn show(&mut self, ui: &mut Ui, theme: &Theme) {
         ui.vertical(|ui| {
-            // Header
-            ui.horizontal(|ui| {
-                ui.heading(RichText::new("Help & Documentation").color(theme.text_primary));
-            });
-            ui.separator();
-
             // Search Bar
             ui.horizontal(|ui| {
                 ui.label(RichText::new("Search:").size(14.0));

@@ -18,6 +18,7 @@ pub enum PanelId {
     Help,
     AddOns,
     MathGallery,
+    GalleryPrograms,
     // Added CentralWorkspace identifier for grouping central panels.
     BlockDiagram,
 }
@@ -34,6 +35,7 @@ impl PanelId {
             PanelId::Help => "Help & Documentation",
             PanelId::AddOns => "Add-On Explorer",
             PanelId::MathGallery => "Math Gallery",
+            PanelId::GalleryPrograms => "Math Programs",
             PanelId::BlockDiagram => "Block Diagram Editor",
         }
     }
@@ -49,6 +51,7 @@ impl PanelId {
             PanelId::Help => "[?]",
             PanelId::AddOns => "[A]",
             PanelId::MathGallery => "[M]",
+            PanelId::GalleryPrograms => "[P]",
             PanelId::BlockDiagram => "[B]",
         }
     }
@@ -317,6 +320,19 @@ impl DockNode {
     }
 }
 
+/// Versioned persisted dock layout (v2).
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct PersistedDockLayout {
+    pub version: u32,
+    pub root: DockNode,
+    #[serde(default)]
+    pub maximized_panel: Option<PanelId>,
+    #[serde(default)]
+    pub left_collapsed: bool,
+    #[serde(default)]
+    pub right_collapsed: bool,
+}
+
 /// Dock tree holding the root layout and transient drag-drop interaction state.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct DockTree {
@@ -327,6 +343,12 @@ pub struct DockTree {
     pub drop_target: Option<(usize, DropZone)>,
     #[serde(skip)]
     pub next_leaf_id: usize,
+    #[serde(default)]
+    pub maximized_panel: Option<PanelId>,
+    #[serde(default)]
+    pub left_collapsed: bool,
+    #[serde(default)]
+    pub right_collapsed: bool,
 }
 
 impl Default for DockTree {
@@ -369,6 +391,62 @@ impl DockTree {
             dragged_tab: None,
             drop_target: None,
             next_leaf_id: 0,
+            maximized_panel: None,
+            left_collapsed: false,
+            right_collapsed: false,
+        }
+    }
+
+    /// Preset: Default Scripting layout (alias of `standard`).
+    pub fn scripting() -> Self {
+        Self::standard()
+    }
+
+    /// Preset: Gallery explorer layout with Math Programs in left dock,
+    /// Math Gallery detail in center, and Figures occupying >= 45% width.
+    pub fn gallery() -> Self {
+        let left = DockNode::leaf_multi(vec![PanelId::GalleryPrograms, PanelId::CurrentFolder]);
+        let center = DockNode::split_v(
+            0.70,
+            DockNode::leaf_multi(vec![PanelId::MathGallery, PanelId::Editor]),
+            DockNode::leaf(PanelId::CommandWindow),
+        );
+        let right = DockNode::leaf(PanelId::Figures);
+        // left = 20%, center+right = 80%. 0.42 of 80% = 33.6%, Figures = 46.4% (>= 45%).
+        let center_right = DockNode::split_h(0.42, center, right);
+        let root = DockNode::split_h(0.20, left, center_right);
+
+        Self {
+            root,
+            dragged_tab: None,
+            drop_target: None,
+            next_leaf_id: 0,
+            maximized_panel: None,
+            left_collapsed: false,
+            right_collapsed: false,
+        }
+    }
+
+    /// Preset: Simulation workflow layout with Block Diagram occupying >= 70%
+    /// width and height, and Current Folder collapsed.
+    pub fn simulation() -> Self {
+        let main_col = DockNode::split_v(
+            0.74,
+            DockNode::leaf(PanelId::BlockDiagram),
+            DockNode::leaf_multi(vec![PanelId::CommandWindow, PanelId::Editor]),
+        );
+        let side_col = DockNode::leaf_multi(vec![PanelId::Workspace, PanelId::Figures]);
+        let center_right = DockNode::split_h(0.74, main_col, side_col);
+        let root = DockNode::split_h(0.18, DockNode::leaf(PanelId::CurrentFolder), center_right);
+
+        Self {
+            root,
+            dragged_tab: None,
+            drop_target: None,
+            next_leaf_id: 0,
+            maximized_panel: None,
+            left_collapsed: true,
+            right_collapsed: false,
         }
     }
 
@@ -390,6 +468,9 @@ impl DockTree {
             dragged_tab: None,
             drop_target: None,
             next_leaf_id: 0,
+            maximized_panel: None,
+            left_collapsed: false,
+            right_collapsed: false,
         }
     }
 
@@ -415,6 +496,9 @@ impl DockTree {
             dragged_tab: None,
             drop_target: None,
             next_leaf_id: 0,
+            maximized_panel: None,
+            left_collapsed: false,
+            right_collapsed: false,
         }
     }
 
@@ -438,7 +522,58 @@ impl DockTree {
             dragged_tab: None,
             drop_target: None,
             next_leaf_id: 0,
+            maximized_panel: None,
+            left_collapsed: false,
+            right_collapsed: false,
         }
+    }
+
+    /// Maximize a single panel across the entire dock area.
+    pub fn maximize_panel(&mut self, panel: PanelId) {
+        self.maximized_panel = Some(panel);
+    }
+
+    /// Restore the multi-panel dock layout from maximization.
+    pub fn restore_maximized(&mut self) {
+        self.maximized_panel = None;
+    }
+
+    /// Toggle maximization for the given panel.
+    pub fn toggle_maximize(&mut self, panel: PanelId) {
+        if self.maximized_panel == Some(panel) {
+            self.maximized_panel = None;
+        } else {
+            self.maximized_panel = Some(panel);
+        }
+    }
+
+    /// Build the effective root node respecting `maximized_panel` and dock collapse flags.
+    fn effective_root(&self) -> DockNode {
+        if let Some(panel) = self.maximized_panel {
+            return DockNode::leaf(panel);
+        }
+        let mut node = self.root.clone();
+        if self.left_collapsed {
+            if let DockNode::Split {
+                orientation: SplitOrientation::Horizontal,
+                right_or_bottom,
+                ..
+            } = node
+            {
+                node = *right_or_bottom;
+            }
+        }
+        if self.right_collapsed {
+            if let DockNode::Split {
+                orientation: SplitOrientation::Horizontal,
+                left_or_top,
+                ..
+            } = node
+            {
+                node = *left_or_top;
+            }
+        }
+        node
     }
 
     /// Checks if a panel is currently present in the tree.
@@ -448,7 +583,7 @@ impl DockTree {
 
     /// Read-only collection of panel bounding rects across the tree.
     pub fn collect_panel_rects(&self, rect: Rect) -> Vec<(PanelId, Rect)> {
-        self.root.collect_leaf_rects(rect)
+        self.effective_root().collect_leaf_rects(rect)
     }
 
     /// Migrates any legacy MathGallery placement from the Help dock into the Editor (central) dock.
@@ -517,7 +652,7 @@ impl DockTree {
         let target_leaf = match panel {
             PanelId::Figures | PanelId::Workspace => PanelId::Workspace,
             PanelId::CommandWindow | PanelId::History => PanelId::CommandWindow,
-            PanelId::CurrentFolder => PanelId::CurrentFolder,
+            PanelId::CurrentFolder | PanelId::GalleryPrograms => PanelId::CurrentFolder,
             PanelId::Editor | PanelId::BlockDiagram => PanelId::Editor,
             PanelId::Help | PanelId::AddOns => PanelId::Help,
             PanelId::MathGallery => PanelId::Editor,
@@ -586,14 +721,47 @@ impl DockTree {
         rec(&mut self.root, panel);
     }
 
-    /// Serializes dock tree layout to a JSON string.
+    /// Serializes dock tree layout to a versioned JSON string (v2).
     pub fn to_json(&self) -> Result<String, serde_json::Error> {
-        serde_json::to_string_pretty(self)
+        let persisted = PersistedDockLayout {
+            version: 2,
+            root: self.root.clone(),
+            maximized_panel: self.maximized_panel,
+            left_collapsed: self.left_collapsed,
+            right_collapsed: self.right_collapsed,
+        };
+        serde_json::to_string_pretty(&persisted)
     }
 
-    /// Deserializes dock tree layout from a JSON string.
+    /// Deserializes dock tree layout from a JSON string, migrating v1 layouts automatically.
     pub fn from_json(json: &str) -> Result<Self, serde_json::Error> {
-        serde_json::from_str(json)
+        if let Ok(persisted) = serde_json::from_str::<PersistedDockLayout>(json) {
+            let mut tree = Self {
+                root: persisted.root,
+                dragged_tab: None,
+                drop_target: None,
+                next_leaf_id: 0,
+                maximized_panel: persisted.maximized_panel,
+                left_collapsed: persisted.left_collapsed,
+                right_collapsed: persisted.right_collapsed,
+            };
+            if persisted.version < 2 {
+                tree.migrate_v1_to_v2();
+            }
+            return Ok(tree);
+        }
+        let mut tree: Self = serde_json::from_str(json)?;
+        tree.migrate_v1_to_v2();
+        Ok(tree)
+    }
+
+    /// Migrate a legacy v1 layout to v2: move MathGallery out of Help into
+    /// Editor and ensure GalleryPrograms is available next to CurrentFolder.
+    pub fn migrate_v1_to_v2(&mut self) {
+        self.migrate_old_math_gallery();
+        if !self.is_open(PanelId::GalleryPrograms) && self.is_open(PanelId::CurrentFolder) {
+            self.insert_tab_next_to(PanelId::CurrentFolder, PanelId::GalleryPrograms);
+        }
     }
 
     /// Closes a specific tab in a leaf node.
@@ -695,12 +863,65 @@ impl DockTree {
                 ui.ctx().screen_rect()
             );
         }
+        if ui.input(|i| i.key_pressed(egui::Key::Escape)) && self.maximized_panel.is_some() {
+            self.maximized_panel = None;
+        }
+
+        if let Some(panel) = self.maximized_panel {
+            let mut max_leaf = DockNode::leaf(panel);
+            let mut leaf_counter = 0;
+            let mut drop_target = None;
+            let mut dragged = None;
+            let mut tab_closed = None;
+            let mut toggle_max = None;
+            Self::render_node(
+                &mut max_leaf,
+                ui,
+                theme,
+                available_rect,
+                &mut leaf_counter,
+                None,
+                &mut drop_target,
+                &mut dragged,
+                &mut tab_closed,
+                &mut toggle_max,
+                true,
+                &mut render_panel,
+            );
+            if toggle_max.is_some() {
+                self.maximized_panel = None;
+            }
+            return;
+        }
+
         let mut leaf_counter = 0;
         let mut new_drop_target = None;
         let mut tab_closed = None;
+        let mut toggle_max = None;
+
+        // Apply dock collapse flags by rendering only the active subtree.
+        let render_target: &mut DockNode = match (self.left_collapsed, self.right_collapsed) {
+            (true, false) => match &mut self.root {
+                DockNode::Split {
+                    orientation: SplitOrientation::Horizontal,
+                    right_or_bottom,
+                    ..
+                } => right_or_bottom,
+                other => other,
+            },
+            (false, true) => match &mut self.root {
+                DockNode::Split {
+                    orientation: SplitOrientation::Horizontal,
+                    left_or_top,
+                    ..
+                } => left_or_top,
+                other => other,
+            },
+            _ => &mut self.root,
+        };
 
         Self::render_node(
-            &mut self.root,
+            render_target,
             ui,
             theme,
             available_rect,
@@ -709,8 +930,14 @@ impl DockTree {
             &mut new_drop_target,
             &mut self.dragged_tab,
             &mut tab_closed,
+            &mut toggle_max,
+            false,
             &mut render_panel,
         );
+
+        if let Some(panel) = toggle_max {
+            self.toggle_maximize(panel);
+        }
 
         if let Some((leaf_idx, tab_idx)) = tab_closed {
             self.close_tab(leaf_idx, tab_idx);
@@ -764,6 +991,8 @@ impl DockTree {
         drop_target: &mut Option<(usize, DropZone)>,
         dragged_tab_out: &mut Option<PanelId>,
         tab_closed: &mut Option<(usize, usize)>,
+        toggle_maximize: &mut Option<PanelId>,
+        is_maximized: bool,
         render_panel: &mut F,
     ) where
         F: FnMut(&mut Ui, PanelId),
@@ -822,6 +1051,8 @@ impl DockTree {
                             drop_target,
                             dragged_tab_out,
                             tab_closed,
+                            toggle_maximize,
+                            is_maximized,
                             render_panel,
                         );
                         Self::render_node(
@@ -834,6 +1065,8 @@ impl DockTree {
                             drop_target,
                             dragged_tab_out,
                             tab_closed,
+                            toggle_maximize,
+                            is_maximized,
                             render_panel,
                         );
                     }
@@ -878,6 +1111,8 @@ impl DockTree {
                             drop_target,
                             dragged_tab_out,
                             tab_closed,
+                            toggle_maximize,
+                            is_maximized,
                             render_panel,
                         );
                         Self::render_node(
@@ -890,6 +1125,8 @@ impl DockTree {
                             drop_target,
                             dragged_tab_out,
                             tab_closed,
+                            toggle_maximize,
+                            is_maximized,
                             render_panel,
                         );
                     }
@@ -948,14 +1185,35 @@ impl DockTree {
                     if resp.clicked() {
                         *active_tab = idx;
                     }
+                    if resp.double_clicked() {
+                        *toggle_maximize = Some(tab);
+                    }
 
                     // Drag tab to undock / move
                     if resp.drag_started() {
                         *dragged_tab_out = Some(tab);
                     }
 
+                    // Maximize / Restore button on active tab
+                    if is_active {
+                        let max_label = if is_maximized { "Restore" } else { "[ ]" };
+                        let max_hint = if is_maximized {
+                            "Restore layout (Esc)"
+                        } else {
+                            "Maximize panel"
+                        };
+                        if child_ui
+                            .small_button(max_label)
+                            .on_hover_text(max_hint)
+                            .clicked()
+                        {
+                            *toggle_maximize = Some(tab);
+                        }
+                    }
+
                     // Close button on active tab
                     if is_active
+                        && !is_maximized
                         && tabs.len() > 1
                         && child_ui
                             .small_button("X")

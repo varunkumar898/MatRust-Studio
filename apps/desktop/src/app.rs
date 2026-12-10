@@ -19,7 +19,7 @@ use crate::execution::{GraphicsState, VariableRow, WorkerClient, WorkerResponse}
 use crate::figures::FiguresPanel;
 use crate::help_panel::HelpPanel;
 use crate::math_gallery::MathGalleryPanel;
-use crate::preferences::Preferences;
+use crate::preferences::{LayoutPreset, Preferences};
 use crate::statusbar::{EngineStatus, StatusAction, StatusBar};
 use crate::theme::{Theme, ThemeMode};
 use crate::workspace_panel::WorkspacePanel;
@@ -44,6 +44,7 @@ pub struct MatStudioApp {
     pub prefs: Preferences,
     pub statusbar: StatusBar,
     pub dock_tree: DockTree,
+    pub previous_layout: Option<DockTree>,
 
     pub editor: EditorPanel,
     pub command_window: CommandWindow,
@@ -90,6 +91,7 @@ impl Default for MatStudioApp {
             prefs: Preferences::default(),
             statusbar: StatusBar::default(),
             dock_tree: DockTree::standard(),
+            previous_layout: None,
 
             editor: EditorPanel::default(),
             command_window: CommandWindow::default(),
@@ -321,6 +323,8 @@ impl MatStudioApp {
             let graphics = &mut self.graphics;
 
             let mut on_open_gallery_item: Option<(&'static str, &'static str)> = None;
+            let mut on_run_gallery_script: Option<String> = None;
+            let is_gallery_programs_open = self.dock_tree.is_open(PanelId::GalleryPrograms);
 
             self.dock_tree
                 .render(ui, &theme, |body_ui, panel_id| match panel_id {
@@ -370,12 +374,24 @@ impl MatStudioApp {
                         addons_panel.show(body_ui, &theme, &mut on_launch_app);
                     }
                     PanelId::MathGallery => {
-                        math_gallery_panel.show(
-                            body_ui,
-                            &theme,
-                            &mut on_open_gallery_item,
-                            &mut on_run_script,
-                        );
+                        if is_gallery_programs_open {
+                            math_gallery_panel.show_detail_and_code(
+                                body_ui,
+                                &theme,
+                                &mut on_open_gallery_item,
+                                &mut on_run_gallery_script,
+                            );
+                        } else {
+                            math_gallery_panel.show(
+                                body_ui,
+                                &theme,
+                                &mut on_open_gallery_item,
+                                &mut on_run_gallery_script,
+                            );
+                        }
+                    }
+                    PanelId::GalleryPrograms => {
+                        math_gallery_panel.show_programs_list(body_ui, &theme);
                     }
                     PanelId::BlockDiagram => {
                         block_diagram_editor.show(body_ui, &theme);
@@ -390,6 +406,10 @@ impl MatStudioApp {
 
             if let Some(path) = open_file {
                 let _ = self.editor.open_file(path);
+            }
+            if let Some(code) = on_run_gallery_script {
+                self.execute_code(code);
+                self.dock_tree.open_panel(PanelId::Figures);
             }
             if let Some(code) = on_run_script {
                 self.execute_code(code);
@@ -717,33 +737,8 @@ impl MatStudioApp {
                 }
                 ui.separator();
 
-                ui.menu_button("Layout Presets", |ui| {
-                    if ui.button("Standard Layout").clicked() {
-                        self.dock_tree = DockTree::standard();
-                        self.save_dock_layout();
-                        ui.close_menu();
-                    }
-                    if ui.button("Editor Focus").clicked() {
-                        self.dock_tree = DockTree::editor_focus();
-                        self.save_dock_layout();
-                        ui.close_menu();
-                    }
-                    if ui.button("Data Analysis").clicked() {
-                        self.dock_tree = DockTree::data_analysis();
-                        self.save_dock_layout();
-                        ui.close_menu();
-                    }
-                    if ui.button("Plotting").clicked() {
-                        self.dock_tree = DockTree::plotting();
-                        self.save_dock_layout();
-                        ui.close_menu();
-                    }
-                    ui.separator();
-                    if ui.button("Reset Layout").clicked() {
-                        self.dock_tree = DockTree::standard();
-                        self.save_dock_layout();
-                        ui.close_menu();
-                    }
+                ui.menu_button("Layout", |ui| {
+                    self.render_layout_menu(ui);
                 });
 
                 ui.separator();
@@ -960,36 +955,15 @@ impl MatStudioApp {
             .on_hover_text("Open the block diagram editor with solver")
             .clicked()
         {
-            self.dock_tree.open_panel(PanelId::BlockDiagram);
+            if self.prefs.auto_switch_layout {
+                self.switch_layout_preset(LayoutPreset::Simulation);
+            } else {
+                self.dock_tree.open_panel(PanelId::BlockDiagram);
+            }
         }
         ui.separator();
         let _ = Self::ribbon_menu_button(ui, "ribbon.home.layout", "Layout", |ui| {
-            if ui.button("Standard Layout").clicked() {
-                self.dock_tree = DockTree::standard();
-                self.save_dock_layout();
-                ui.close_menu();
-            }
-            if ui.button("Editor Focus").clicked() {
-                self.dock_tree = DockTree::editor_focus();
-                self.save_dock_layout();
-                ui.close_menu();
-            }
-            if ui.button("Data Analysis").clicked() {
-                self.dock_tree = DockTree::data_analysis();
-                self.save_dock_layout();
-                ui.close_menu();
-            }
-            if ui.button("Plotting").clicked() {
-                self.dock_tree = DockTree::plotting();
-                self.save_dock_layout();
-                ui.close_menu();
-            }
-            ui.separator();
-            if ui.button("Reset Layout").clicked() {
-                self.dock_tree = DockTree::standard();
-                self.save_dock_layout();
-                ui.close_menu();
-            }
+            self.render_layout_menu(ui);
         });
         if Self::ribbon_button(ui, "ribbon.home.set_path", "Set Path")
             .on_hover_text("View and configure script search paths")
@@ -1007,7 +981,11 @@ impl MatStudioApp {
             .on_hover_text("Open Math Gallery interactive examples and verified simulations")
             .clicked()
         {
-            self.dock_tree.open_panel(PanelId::MathGallery);
+            if self.prefs.auto_switch_layout {
+                self.switch_layout_preset(LayoutPreset::Gallery);
+            } else {
+                self.dock_tree.open_panel(PanelId::MathGallery);
+            }
         }
         ui.separator();
         if Self::ribbon_button(ui, "ribbon.home.help", "Help")
@@ -1582,6 +1560,91 @@ impl MatStudioApp {
                 }
                 self.dock_tree = tree;
             }
+        }
+    }
+
+    /// Switch to a named layout preset, saving the current layout for instant reversion.
+    pub fn switch_layout_preset(&mut self, preset: LayoutPreset) {
+        self.previous_layout = Some(self.dock_tree.clone());
+        self.prefs.apply_preset(preset);
+        self.dock_tree = match preset {
+            LayoutPreset::Scripting | LayoutPreset::Standard => DockTree::scripting(),
+            LayoutPreset::Gallery => DockTree::gallery(),
+            LayoutPreset::Simulation => DockTree::simulation(),
+            LayoutPreset::EditorFocus => DockTree::editor_focus(),
+            LayoutPreset::DataAnalysis => DockTree::data_analysis(),
+            LayoutPreset::Plotting => DockTree::plotting(),
+        };
+        self.save_dock_layout();
+    }
+
+    /// Restore the previous dock layout snapshot if one was saved.
+    pub fn restore_previous_layout(&mut self) -> bool {
+        if let Some(prev) = self.previous_layout.take() {
+            self.dock_tree = prev;
+            self.save_dock_layout();
+            true
+        } else {
+            false
+        }
+    }
+
+    fn render_layout_menu(&mut self, ui: &mut egui::Ui) {
+        if ui.button("Scripting (Default)").clicked() {
+            self.switch_layout_preset(LayoutPreset::Scripting);
+            ui.close_menu();
+        }
+        if ui.button("Gallery").clicked() {
+            self.switch_layout_preset(LayoutPreset::Gallery);
+            ui.close_menu();
+        }
+        if ui.button("Simulation").clicked() {
+            self.switch_layout_preset(LayoutPreset::Simulation);
+            ui.close_menu();
+        }
+        ui.separator();
+        if ui.button("Editor Focus").clicked() {
+            self.switch_layout_preset(LayoutPreset::EditorFocus);
+            ui.close_menu();
+        }
+        if ui.button("Data Analysis").clicked() {
+            self.switch_layout_preset(LayoutPreset::DataAnalysis);
+            ui.close_menu();
+        }
+        if ui.button("Plotting").clicked() {
+            self.switch_layout_preset(LayoutPreset::Plotting);
+            ui.close_menu();
+        }
+        ui.separator();
+        let has_prev = self.previous_layout.is_some();
+        if ui
+            .add_enabled(has_prev, egui::Button::new("Back to previous layout"))
+            .clicked()
+        {
+            self.restore_previous_layout();
+            ui.close_menu();
+        }
+        ui.checkbox(
+            &mut self.prefs.auto_switch_layout,
+            "Switch layout automatically",
+        );
+        ui.separator();
+        if ui
+            .checkbox(&mut self.dock_tree.left_collapsed, "Collapse Left Dock")
+            .changed()
+        {
+            self.save_dock_layout();
+        }
+        if ui
+            .checkbox(&mut self.dock_tree.right_collapsed, "Collapse Right Dock")
+            .changed()
+        {
+            self.save_dock_layout();
+        }
+        ui.separator();
+        if ui.button("Reset Layout").clicked() {
+            self.switch_layout_preset(LayoutPreset::Scripting);
+            ui.close_menu();
         }
     }
 }

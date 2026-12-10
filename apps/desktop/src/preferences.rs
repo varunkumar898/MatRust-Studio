@@ -5,6 +5,9 @@ use std::path::PathBuf;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LayoutPreset {
+    Scripting,
+    Gallery,
+    Simulation,
     Standard,
     EditorFocus,
     DataAnalysis,
@@ -32,6 +35,9 @@ pub struct Preferences {
     // Editor Font Size
     pub font_size: f32,
 
+    // Automatic preset switching on workflow triggers
+    pub auto_switch_layout: bool,
+
     // Recent Files
     pub recent_files: Vec<PathBuf>,
 }
@@ -40,7 +46,7 @@ impl Default for Preferences {
     fn default() -> Self {
         Self {
             theme_mode: ThemeMode::Dark,
-            current_preset: LayoutPreset::Standard,
+            current_preset: LayoutPreset::Scripting,
 
             show_current_folder: true,
             show_editor: true,
@@ -54,6 +60,7 @@ impl Default for Preferences {
             bottom_panel_height: 220.0,
 
             font_size: 13.0,
+            auto_switch_layout: true,
             recent_files: Vec::new(),
         }
     }
@@ -63,7 +70,7 @@ impl Preferences {
     pub fn apply_preset(&mut self, preset: LayoutPreset) {
         self.current_preset = preset;
         match preset {
-            LayoutPreset::Standard => {
+            LayoutPreset::Scripting | LayoutPreset::Standard => {
                 self.show_current_folder = true;
                 self.show_editor = true;
                 self.show_workspace = true;
@@ -73,6 +80,22 @@ impl Preferences {
                 self.left_panel_width = 230.0;
                 self.right_panel_width = 280.0;
                 self.bottom_panel_height = 220.0;
+            }
+            LayoutPreset::Gallery => {
+                self.show_current_folder = true;
+                self.show_editor = true;
+                self.show_workspace = false;
+                self.show_command_window = true;
+                self.show_figures = true;
+                self.show_history = false;
+            }
+            LayoutPreset::Simulation => {
+                self.show_current_folder = false;
+                self.show_editor = false;
+                self.show_workspace = true;
+                self.show_command_window = true;
+                self.show_figures = true;
+                self.show_history = false;
             }
             LayoutPreset::EditorFocus => {
                 self.show_current_folder = false;

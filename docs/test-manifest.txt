@@ -318,6 +318,8 @@ test_divergence_and_curl_2d: test
 test_divergence_and_curl_2d: test
 test_dock_tree_help_addons_block_diagram_panels: test
 test_dock_tree_move_panel_and_tab_operations: test
+test_dock_collapse_toggles: test
+test_dock_layout_migration_v1_to_v2_fixture: test
 test_dock_tree_presets_and_json_persistence: test
 test_dormand_prince_tolerance_compliance: test
 test_dos_100k_terms_addition: test
@@ -446,6 +448,11 @@ test_interp1_linear_and_nearest: test
 test_interpolation_spline_and_pchip: test
 test_island_semantics_shared_ground_and_partitioning: test
 test_knife_edge_diode_exact_vf_boundary_stable: test
+test_layout_gate_contracts_all_presets_all_resolutions: test
+test_layout_history_and_reversion: test
+test_layout_preset_gallery_ratios_and_figures_width: test
+test_layout_preset_scripting_dimensions: test
+test_layout_preset_simulation_ratios_and_canvas_area: test
 test_lb1_mldivide_scalar_left_divides_matrix: test
 test_lb2_inv_scalar_empty_and_nonsquare: test
 test_lb3_dimension_mismatch_error_reports_shapes_and_identifier: test
@@ -558,6 +565,7 @@ test_polyval_scalar_and_vector: test
 test_power_right_associativity: test
 test_protocol_error_response_handling: test
 test_protocol_serialization_roundtrip: test
+test_pure_maximize_and_restore_state: test
 test_pure_sine_wave_rms_mean_dc: test
 test_quad_simpson_quadrature: test
 test_quadrature_1d_integral_quad_quadgk: test

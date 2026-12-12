@@ -9,7 +9,7 @@
 //! 6. Fractals & Chaos
 
 use crate::theme::Theme;
-use egui::{Color32, RichText, ScrollArea, Ui};
+use egui::{pos2, vec2, Color32, Frame, Label, Layout, Rect, RichText, ScrollArea, Stroke, Ui};
 
 /// Information about a Math Gallery example entry.
 #[derive(Clone, Debug)]
@@ -774,8 +774,8 @@ impl MathGalleryPanel {
             .max_height(max_height)
             .show(ui, |ui| {
                 ui.label(
-                    RichText::new(format!("Programs ({})", matching_items.len()))
-                        .size(11.0)
+                    RichText::new(format!("PROGRAMS ({})", matching_items.len()))
+                        .size(10.5)
                         .strong()
                         .color(theme.text_secondary),
                 );
@@ -788,11 +788,17 @@ impl MathGalleryPanel {
                     } else {
                         Color32::TRANSPARENT
                     };
+                    let border_color = if is_selected {
+                        theme.accent
+                    } else {
+                        Color32::from_white_alpha(15)
+                    };
 
-                    egui::Frame::NONE
+                    Frame::NONE
                         .fill(bg)
-                        .inner_margin(6.0)
+                        .stroke(Stroke::new(1.0_f32, border_color))
                         .corner_radius(4.0)
+                        .inner_margin(6.0)
                         .show(ui, |ui| {
                             ui.vertical(|ui| {
                                 let title_color = if is_selected {
@@ -800,36 +806,35 @@ impl MathGalleryPanel {
                                 } else {
                                     theme.text_primary
                                 };
-                                if ui
-                                    .selectable_label(
-                                        is_selected,
-                                        RichText::new(item.title)
-                                            .size(13.0)
-                                            .color(title_color)
-                                            .strong(),
-                                    )
-                                    .clicked()
-                                {
+                                let label = egui::SelectableLabel::new(
+                                    is_selected,
+                                    RichText::new(item.title)
+                                        .size(12.0)
+                                        .color(title_color)
+                                        .strong(),
+                                );
+                                if ui.add(label).clicked() {
                                     self.selected_item_id = Some(item.id);
                                 }
-                                ui.horizontal(|ui| {
+                                ui.add_space(2.0);
+                                ui.horizontal_wrapped(|ui| {
                                     ui.label(
-                                        RichText::new(item.domain).size(10.0).color(theme.accent),
+                                        RichText::new(item.domain).size(9.5).color(theme.accent),
                                     );
-                                    let snippet = if item.description.len() > 50 {
-                                        format!("• {}...", &item.description[..47])
+                                    let snippet = if item.description.len() > 36 {
+                                        format!("• {}...", &item.description[..33])
                                     } else {
                                         format!("• {}", item.description)
                                     };
                                     ui.label(
                                         RichText::new(snippet)
-                                            .size(10.0)
+                                            .size(9.5)
                                             .color(theme.text_secondary),
                                     );
                                 });
                             });
                         });
-                    ui.separator();
+                    ui.add_space(3.0);
                 }
             });
     }
@@ -855,54 +860,86 @@ impl MathGalleryPanel {
                 .auto_shrink([false, false])
                 .max_height(max_height)
                 .show(ui, |ui| {
-                    ui.horizontal_wrapped(|ui| {
-                        ui.heading(
-                            RichText::new(item.title)
-                                .size(17.0)
-                                .color(theme.text_primary),
-                        );
-                        ui.label(
-                            RichText::new(format!("[{}]", item.domain))
-                                .size(12.0)
-                                .color(theme.accent),
-                        );
-                        ui.label(
-                            RichText::new("[Verified Numerical Simulation]")
-                                .size(11.0)
-                                .color(Color32::from_rgb(46, 160, 67)),
-                        );
-                    });
-
-                    ui.add_space(4.0);
-                    egui::Frame::NONE
-                        .fill(theme.panel_bg)
-                        .stroke(egui::Stroke::new(1.0_f32, theme.border))
-                        .corner_radius(4.0)
-                        .inner_margin(8.0)
-                        .show(ui, |ui| {
-                            ui.label(
-                                RichText::new(item.description)
-                                    .size(13.0)
+                    // Section 1: Title Header & Category Badges
+                    ui.vertical(|ui| {
+                        ui.add(
+                            Label::new(
+                                RichText::new(item.title)
+                                    .size(17.0)
+                                    .strong()
                                     .color(theme.text_primary),
+                            )
+                            .wrap(),
+                        );
+                        ui.add_space(2.0);
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label(
+                                RichText::new(format!("[{}]", item.domain))
+                                    .size(11.0)
+                                    .color(theme.accent)
+                                    .strong(),
+                            );
+                            ui.label(
+                                RichText::new("✓ Verified Benchmark")
+                                    .size(11.0)
+                                    .color(Color32::from_rgb(46, 180, 80)),
+                            );
+                            ui.label(
+                                RichText::new(format!("• {}", item.doc_path))
+                                    .size(10.5)
+                                    .color(theme.text_secondary),
                             );
                         });
+                    });
 
                     ui.add_space(6.0);
 
+                    // Section 2: Mathematical Overview Card
+                    Frame::NONE
+                        .fill(theme.panel_bg)
+                        .stroke(Stroke::new(1.0_f32, theme.border))
+                        .corner_radius(4.0)
+                        .inner_margin(8.0)
+                        .show(ui, |ui| {
+                            ui.vertical(|ui| {
+                                ui.label(
+                                    RichText::new("OVERVIEW & MATHEMATICAL MODEL")
+                                        .size(9.5)
+                                        .strong()
+                                        .color(theme.text_secondary),
+                                );
+                                ui.add_space(2.0);
+                                ui.add(
+                                    Label::new(
+                                        RichText::new(item.description)
+                                            .size(12.5)
+                                            .color(theme.text_primary),
+                                    )
+                                    .wrap(),
+                                );
+                            });
+                        });
+
+                    ui.add_space(8.0);
+
+                    // Section 3: Prominent Action Buttons Bar
                     ui.horizontal_wrapped(|ui| {
+                        ui.spacing_mut().item_spacing = vec2(6.0, 4.0);
+
                         let run_btn = egui::Button::new(
                             RichText::new("▶  Run in Engine")
-                                .size(13.0)
+                                .size(12.5)
                                 .color(Color32::WHITE)
                                 .strong(),
                         )
                         .fill(theme.accent)
-                        .min_size(egui::vec2(120.0, 26.0));
+                        .min_size(vec2(120.0, 26.0));
 
                         if ui
                             .add(run_btn)
                             .on_hover_text(
-                                "Execute simulation script in engine worker and display output in Figures",
+                                "Execute simulation in engine and visualize output in Figures \
+                                 panel",
                             )
                             .clicked()
                         {
@@ -911,14 +948,14 @@ impl MathGalleryPanel {
 
                         let edit_btn = egui::Button::new(
                             RichText::new("Open in Editor")
-                                .size(13.0)
+                                .size(12.5)
                                 .color(theme.text_primary),
                         )
-                        .min_size(egui::vec2(110.0, 26.0));
+                        .min_size(vec2(105.0, 26.0));
 
                         if ui
                             .add(edit_btn)
-                            .on_hover_text("Open complete .m source in new Editor scratch tab")
+                            .on_hover_text("Open complete .m source in new Editor tab")
                             .clicked()
                         {
                             *on_open_in_editor = Some((item.title, item.script));
@@ -926,10 +963,10 @@ impl MathGalleryPanel {
 
                         let copy_btn = egui::Button::new(
                             RichText::new("Copy Code")
-                                .size(13.0)
+                                .size(12.5)
                                 .color(theme.text_secondary),
                         )
-                        .min_size(egui::vec2(90.0, 26.0));
+                        .min_size(vec2(85.0, 26.0));
 
                         if ui
                             .add(copy_btn)
@@ -940,44 +977,56 @@ impl MathGalleryPanel {
                         }
                     });
 
-                    ui.add_space(6.0);
+                    ui.add_space(8.0);
 
-                    egui::Frame::NONE
+                    // Section 4: Numerical Verification Box
+                    Frame::NONE
                         .fill(Color32::from_rgba_unmultiplied(0, 114, 189, 20))
-                        .stroke(egui::Stroke::new(1.0_f32, theme.accent))
+                        .stroke(Stroke::new(1.0_f32, theme.accent))
                         .corner_radius(4.0)
                         .inner_margin(8.0)
                         .show(ui, |ui| {
-                            ui.horizontal_wrapped(|ui| {
+                            ui.vertical(|ui| {
                                 ui.label(
-                                    RichText::new("Numerical Verification:")
-                                        .size(11.0)
+                                    RichText::new("NUMERICAL VERIFICATION & BENCHMARK")
+                                        .size(9.5)
                                         .strong()
                                         .color(theme.accent),
                                 );
-                                ui.label(
-                                    RichText::new(item.expected_answer)
-                                        .size(11.0)
-                                        .color(theme.text_primary),
+                                ui.add_space(2.0);
+                                ui.add(
+                                    Label::new(
+                                        RichText::new(item.expected_answer)
+                                            .size(11.5)
+                                            .color(theme.text_primary),
+                                    )
+                                    .wrap(),
                                 );
                             });
+                        });
+
+                    ui.add_space(8.0);
+
+                    // Section 5: Program Source Code
+                    ui.horizontal(|ui| {
+                        ui.label(
+                            RichText::new("PROGRAM SOURCE CODE (.m)")
+                                .size(10.0)
+                                .strong()
+                                .color(theme.text_secondary),
+                        );
+                        ui.with_layout(Layout::right_to_left(egui::Align::Center), |ui| {
                             ui.label(
-                                RichText::new(format!("Script reference: {}", item.doc_path))
-                                    .size(10.0)
+                                RichText::new("Executable script")
+                                    .size(9.5)
                                     .color(theme.text_secondary),
                             );
                         });
-
-                    ui.add_space(6.0);
-                    ui.label(
-                        RichText::new("MATLAB Program Code:")
-                            .size(12.0)
-                            .color(theme.text_secondary)
-                            .strong(),
-                    );
+                    });
+                    ui.add_space(2.0);
 
                     let mut code_str = item.script.to_string();
-                    let code_rows = code_str.lines().count().max(16);
+                    let code_rows = code_str.lines().count().max(12);
                     ui.add(
                         egui::TextEdit::multiline(&mut code_str)
                             .font(egui::TextStyle::Monospace)
@@ -1041,39 +1090,38 @@ impl MathGalleryPanel {
             let avail_rect = ui.available_rect_before_wrap();
             let avail_height = avail_rect.height().max(160.0);
             let total_width = avail_rect.width();
-            let left_width = (total_width * 0.32).clamp(240.0, 360.0);
+            let left_width = (total_width * 0.30).clamp(220.0, 300.0);
             let right_width = (total_width - left_width - 12.0).max(200.0);
 
-            let left_rect =
-                egui::Rect::from_min_size(avail_rect.min, egui::vec2(left_width, avail_height));
-            let right_rect = egui::Rect::from_min_size(
-                egui::pos2(avail_rect.min.x + left_width + 12.0, avail_rect.min.y),
-                egui::vec2(right_width, avail_height),
+            let left_rect = Rect::from_min_size(avail_rect.min, vec2(left_width, avail_height));
+            let right_rect = Rect::from_min_size(
+                pos2(avail_rect.min.x + left_width + 12.0, avail_rect.min.y),
+                vec2(right_width, avail_height),
             );
 
             ui.allocate_rect(avail_rect, egui::Sense::hover());
             ui.painter().line_segment(
                 [
-                    egui::pos2(avail_rect.min.x + left_width + 6.0, avail_rect.min.y),
-                    egui::pos2(
+                    pos2(avail_rect.min.x + left_width + 6.0, avail_rect.min.y),
+                    pos2(
                         avail_rect.min.x + left_width + 6.0,
                         avail_rect.min.y + avail_height,
                     ),
                 ],
-                egui::Stroke::new(1.0_f32, theme.border),
+                Stroke::new(1.0_f32, theme.border),
             );
 
             let mut left_ui = ui.new_child(
                 egui::UiBuilder::default()
                     .max_rect(left_rect)
-                    .layout(egui::Layout::top_down(egui::Align::LEFT)),
+                    .layout(Layout::top_down(egui::Align::LEFT)),
             );
             self.render_programs_scroll(&mut left_ui, theme, &matching_items, avail_height);
 
             let mut right_ui = ui.new_child(
                 egui::UiBuilder::default()
                     .max_rect(right_rect)
-                    .layout(egui::Layout::top_down(egui::Align::LEFT)),
+                    .layout(Layout::top_down(egui::Align::LEFT)),
             );
             self.render_selected_detail(
                 &mut right_ui,

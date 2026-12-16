@@ -316,3 +316,77 @@ fn test_matmul_huge_output_is_rejected_without_allocating() {
         other => panic!("expected MATLAB:pmaxsize, got {other:?}"),
     }
 }
+
+#[test]
+fn test_e1_1_nd_broadcast_3d_and_4d_shapes() {
+    use rustlab_math::broadcast::broadcast_shapes;
+    use rustlab_math::ops::elementwise_binary;
+
+    // 3-D implicit expansion: [2, 1, 3] + [1, 4, 1] -> [2, 4, 3]
+    let a = DenseArray::from_vec(vec![2, 1, 3], vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0]).unwrap();
+    let b = DenseArray::from_vec(vec![1, 4, 1], vec![10.0, 20.0, 30.0, 40.0]).unwrap();
+    let c = elementwise_binary(&a, &b, |x, y| x + y).unwrap();
+    assert_eq!(c.shape(), &[2, 4, 3]);
+    for k in 1..=3 {
+        for j in 1..=4 {
+            for i in 1..=2 {
+                let expected =
+                    *a.get_subscript(&[i, 1, k]).unwrap() + *b.get_subscript(&[1, j, 1]).unwrap();
+                assert_eq!(*c.get_subscript(&[i, j, k]).unwrap(), expected);
+            }
+        }
+    }
+
+    // 4-D implicit expansion: [3, 1, 2, 1] .* [1, 2, 1, 2] -> [3, 2, 2, 2]
+    let a4 = DenseArray::from_vec(vec![3, 1, 2, 1], vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0]).unwrap();
+    let b4 = DenseArray::from_vec(vec![1, 2, 1, 2], vec![2.0, 3.0, 5.0, 7.0]).unwrap();
+    let c4 = elementwise_binary(&a4, &b4, |x, y| x * y).unwrap();
+    assert_eq!(c4.shape(), &[3, 2, 2, 2]);
+    for l in 1..=2 {
+        for k in 1..=2 {
+            for j in 1..=2 {
+                for i in 1..=3 {
+                    let expected = *a4.get_subscript(&[i, 1, k, 1]).unwrap()
+                        * *b4.get_subscript(&[1, j, 1, l]).unwrap();
+                    assert_eq!(*c4.get_subscript(&[i, j, k, l]).unwrap(), expected);
+                }
+            }
+        }
+    }
+
+    // Empty dimension broadcasting: [0, 3] with [1, 3] -> [0, 3]; [0, 3] with [2, 3] -> Err
+    assert_eq!(broadcast_shapes(&[0, 3], &[1, 3]).unwrap(), vec![0, 3]);
+    assert!(broadcast_shapes(&[0, 3], &[2, 3]).is_err());
+}
+
+#[test]
+fn test_e1_1_dot_pow_complex_and_single_broadcast() {
+    use rustlab_math::Complex64;
+
+    // Single precision broadcast: [2, 1] .^ [1, 2] -> Single [2, 2]
+    let s_base = Value::Single(DenseArray::from_vec(vec![2, 1], vec![2.0f32, 3.0]).unwrap());
+    let s_exp = Value::Single(DenseArray::from_vec(vec![1, 2], vec![1.0f32, 2.0]).unwrap());
+    let s_res = s_base.dot_pow(&s_exp).unwrap();
+    match s_res {
+        Value::Single(arr) => {
+            assert_eq!(arr.shape(), &[2, 2]);
+            assert_eq!(arr.as_slice(), &[2.0f32, 3.0, 4.0, 9.0]);
+        }
+        other => panic!("expected Value::Single, got {:?}", other.type_name()),
+    }
+
+    // ComplexDouble broadcast: (1 + 1i) .^ [1, 2] -> [1+1i, 0+2i]
+    let c_base = Value::ComplexDouble(DenseArray::scalar(Complex64::new(1.0, 1.0)));
+    let c_exp = Value::Double(DenseArray::from_vec(vec![1, 2], vec![1.0, 2.0]).unwrap());
+    let c_res = c_base.dot_pow(&c_exp).unwrap();
+    match c_res {
+        Value::ComplexDouble(arr) => {
+            assert_eq!(arr.shape(), &[1, 2]);
+            let v0 = arr.as_slice()[0];
+            let v1 = arr.as_slice()[1];
+            assert!((v0.re - 1.0).abs() < 1e-12 && (v0.im - 1.0).abs() < 1e-12);
+            assert!(v1.re.abs() < 1e-12 && (v1.im - 2.0).abs() < 1e-12);
+        }
+        other => panic!("expected Value::ComplexDouble, got {:?}", other.type_name()),
+    }
+}

@@ -1277,6 +1277,18 @@ impl Value {
     }
 
     pub fn dot_pow(&self, other: &Self) -> Result<Self, MathError> {
+        if matches!(self, Self::ComplexDouble(_)) || matches!(other, Self::ComplexDouble(_)) {
+            let ca = self.to_complex_array()?;
+            let cb = other.to_complex_array()?;
+            let out = elementwise_binary(&ca, &cb, |x, y| x.powc(*y))?;
+            return Ok(Self::ComplexDouble(out));
+        }
+        if matches!(self, Self::Single(_)) || matches!(other, Self::Single(_)) {
+            let sa = self.to_single_array()?;
+            let sb = other.to_single_array()?;
+            let out = elementwise_binary(&sa, &sb, |x, y| x.powf(*y))?;
+            return Ok(Self::Single(out));
+        }
         let da = self.to_double_array()?;
         let db = other.to_double_array()?;
         let out = elementwise_binary(&da, &db, |x, y| x.powf(*y))?;

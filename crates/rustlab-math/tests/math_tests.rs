@@ -390,3 +390,130 @@ fn test_e1_1_dot_pow_complex_and_single_broadcast() {
         other => panic!("expected Value::ComplexDouble, got {:?}", other.type_name()),
     }
 }
+
+#[test]
+fn test_e1_2_round_half_away_and_ieee754_boundary() {
+    use rustlab_math::value::SaturatingCast;
+
+    // Classic IEEE-754 (x + 0.5).floor() trap: 0.5 - ulp/2 must round to 0, not 1.
+    let just_below_half = 0.49999999999999994_f64;
+    assert_eq!(
+        <f64 as SaturatingCast<i8>>::saturating_cast(just_below_half),
+        0i8
+    );
+    assert_eq!(
+        <f64 as SaturatingCast<i8>>::saturating_cast(-just_below_half),
+        0i8
+    );
+    assert_eq!(
+        <f64 as SaturatingCast<u8>>::saturating_cast(just_below_half),
+        0u8
+    );
+
+    // Exact halfway ties round away from zero
+    assert_eq!(<f64 as SaturatingCast<i32>>::saturating_cast(2.5), 3);
+    assert_eq!(<f64 as SaturatingCast<i32>>::saturating_cast(-2.5), -3);
+    assert_eq!(<f64 as SaturatingCast<i32>>::saturating_cast(0.5), 1);
+    assert_eq!(<f64 as SaturatingCast<i32>>::saturating_cast(-0.5), -1);
+
+    // Saturation & NaN
+    assert_eq!(<f64 as SaturatingCast<i8>>::saturating_cast(f64::NAN), 0);
+    assert_eq!(
+        <f64 as SaturatingCast<i8>>::saturating_cast(f64::INFINITY),
+        i8::MAX
+    );
+    assert_eq!(
+        <f64 as SaturatingCast<i8>>::saturating_cast(f64::NEG_INFINITY),
+        i8::MIN
+    );
+    assert_eq!(<f64 as SaturatingCast<u8>>::saturating_cast(-10.0), 0);
+    assert_eq!(<f64 as SaturatingCast<u8>>::saturating_cast(300.0), u8::MAX);
+}
+
+#[test]
+fn test_e1_2_integer_double_scalar_arithmetic_parity() {
+    // MATLAB computes integer op double_scalar in floating-point/exact, then rounds half-away & saturates.
+    let i10 = Value::Int8(DenseArray::scalar(10));
+    let ineg10 = Value::Int8(DenseArray::scalar(-10));
+    let ineg100 = Value::Int8(DenseArray::scalar(-100));
+
+    // int8(10) * 0.5 == int8(5), int8(10) * 0.4 == int8(4)
+    assert_eq!(
+        i10.dot_mul(&Value::scalar(0.5)).unwrap(),
+        Value::Int8(DenseArray::scalar(5))
+    );
+    assert_eq!(
+        i10.dot_mul(&Value::scalar(0.4)).unwrap(),
+        Value::Int8(DenseArray::scalar(4))
+    );
+    // int8(10) / 0.5 == int8(20), 10.0 / int8(4) == int8(3)
+    assert_eq!(
+        i10.dot_div(&Value::scalar(0.5)).unwrap(),
+        Value::Int8(DenseArray::scalar(20))
+    );
+    assert_eq!(
+        Value::scalar(10.0)
+            .dot_div(&Value::Int8(DenseArray::scalar(4)))
+            .unwrap(),
+        Value::Int8(DenseArray::scalar(3))
+    );
+
+    // int8(-100) + 200.0 == int8(100) (must NOT clamp 200.0 to 127 before adding)
+    assert_eq!(
+        ineg100.add(&Value::scalar(200.0)).unwrap(),
+        Value::Int8(DenseArray::scalar(100))
+    );
+    assert_eq!(
+        Value::scalar(200.0)
+            .sub(&Value::Int8(DenseArray::scalar(100)))
+            .unwrap(),
+        Value::Int8(DenseArray::scalar(100))
+    );
+
+    // int8(-10) + 0.5 == int8(-10) (-9.5 rounds half-away to -10)
+    assert_eq!(
+        ineg10.add(&Value::scalar(0.5)).unwrap(),
+        Value::Int8(DenseArray::scalar(-10))
+    );
+    // int8(-10) - (-0.5) == int8(-10)
+    assert_eq!(
+        ineg10.sub(&Value::scalar(-0.5)).unwrap(),
+        Value::Int8(DenseArray::scalar(-10))
+    );
+
+    // int64 exactness with double scalar: int64::MAX + (-1.0) == int64::MAX - 1
+    let i64_max = Value::Int64(DenseArray::scalar(i64::MAX));
+    assert_eq!(
+        i64_max.add(&Value::scalar(-1.0)).unwrap(),
+        Value::Int64(DenseArray::scalar(i64::MAX - 1))
+    );
+}
+
+#[test]
+fn test_e1_2_integer_dot_pow_saturates_and_preserves_class() {
+    let i2 = Value::Int8(DenseArray::scalar(2));
+    let i8_exp = Value::Int8(DenseArray::scalar(8));
+
+    // int8(2) .^ int8(8) == int8(127) (saturated)
+    assert_eq!(
+        i2.dot_pow(&i8_exp).unwrap(),
+        Value::Int8(DenseArray::scalar(127))
+    );
+
+    // int8(2) .^ 0.5 == int8(1) (sqrt(2) = 1.414... rounds to 1)
+    assert_eq!(
+        i2.dot_pow(&Value::scalar(0.5)).unwrap(),
+        Value::Int8(DenseArray::scalar(1))
+    );
+
+    // Mixed integer classes in .^ must fail with MATLAB:integerTypeMismatch
+    let err = i2
+        .dot_pow(&Value::Int16(DenseArray::scalar(3)))
+        .unwrap_err();
+    assert_eq!(
+        err,
+        MathError::IntegerClassMismatch {
+            identifier: "MATLAB:integerTypeMismatch"
+        }
+    );
+}

@@ -33,12 +33,7 @@ macro_rules! impl_saturating_float_to_signed {
                 } else if self <= ($min as f64) {
                     $min
                 } else {
-                    let rounded = if self >= 0.0 {
-                        (self + 0.5).floor()
-                    } else {
-                        (self - 0.5).ceil()
-                    };
-                    rounded as $int_type
+                    self.round() as $int_type
                 }
             }
         }
@@ -55,8 +50,7 @@ macro_rules! impl_saturating_float_to_unsigned {
                 } else if self >= ($max as f64) {
                     $max
                 } else {
-                    let rounded = (self + 0.5).floor();
-                    rounded as $int_type
+                    self.round() as $int_type
                 }
             }
         }
@@ -72,6 +66,49 @@ impl_saturating_float_to_unsigned!(u8, u8::MAX);
 impl_saturating_float_to_unsigned!(u16, u16::MAX);
 impl_saturating_float_to_unsigned!(u32, u32::MAX);
 impl_saturating_float_to_unsigned!(u64, u64::MAX);
+
+#[inline]
+fn add_int_f64<T>(a: i128, s: f64, min: i128, max: i128) -> T
+where
+    i128: TryInto<T>,
+    f64: SaturatingCast<T>,
+{
+    if s.is_nan() {
+        return 0.0_f64.saturating_cast();
+    }
+    if !s.is_finite() || s.abs() >= 1e19 {
+        let clamped = if s > 0.0 { max } else { min };
+        return clamped
+            .try_into()
+            .unwrap_or_else(|_| 0.0_f64.saturating_cast());
+    }
+    let s_int = s.trunc() as i128;
+    let s_frac = s.fract();
+    let mut sum = a + s_int;
+    let abs_frac = s_frac.abs();
+    if abs_frac > 0.5 || (abs_frac == 0.5 && (sum == 0 || (sum > 0) == (s_frac > 0.0))) {
+        sum += s_frac.signum() as i128;
+    }
+    sum.clamp(min, max)
+        .try_into()
+        .unwrap_or_else(|_| 0.0_f64.saturating_cast())
+}
+
+#[inline]
+fn mul_int_f64<T>(a: i128, s: f64, min: i128, max: i128) -> T
+where
+    i128: TryInto<T>,
+    f64: SaturatingCast<T>,
+{
+    if s.is_finite() && s.fract() == 0.0 && s.abs() < 1e19 {
+        return a
+            .saturating_mul(s as i128)
+            .clamp(min, max)
+            .try_into()
+            .unwrap_or_else(|_| 0.0_f64.saturating_cast());
+    }
+    ((a as f64) * s).saturating_cast()
+}
 
 /// Exact integer division rounded half away from zero.
 macro_rules! impl_signed_idiv_round {
@@ -1277,6 +1314,9 @@ impl Value {
     }
 
     pub fn dot_pow(&self, other: &Self) -> Result<Self, MathError> {
+        if self.is_integer() || other.is_integer() {
+            return self.pow_integer(other);
+        }
         if matches!(self, Self::ComplexDouble(_)) || matches!(other, Self::ComplexDouble(_)) {
             let ca = self.to_complex_array()?;
             let cb = other.to_complex_array()?;
@@ -1472,9 +1512,10 @@ impl Value {
                         if !b.is_scalar() {
                             return Err(MathError::integer_class_mismatch());
                         }
-                        let b_cast = b.map(|&x| x.saturating_cast());
-                        let out =
-                            elementwise_binary($self_arr, &b_cast, |x, y| x.saturating_add(*y))?;
+                        let s = b.as_slice()[0];
+                        let out = elementwise_binary($self_arr, b, |&x, _| {
+                            add_int_f64::<$t>(x as i128, s, <$t>::MIN as i128, <$t>::MAX as i128)
+                        })?;
                         Ok(Self::$variant(out))
                     }
                     Self::Logical(b) => {
@@ -1522,9 +1563,10 @@ impl Value {
                         if !b.is_scalar() {
                             return Err(MathError::integer_class_mismatch());
                         }
-                        let b_cast = b.map(|&x| x.saturating_cast());
-                        let out =
-                            elementwise_binary($self_arr, &b_cast, |x, y| x.saturating_sub(*y))?;
+                        let s = b.as_slice()[0];
+                        let out = elementwise_binary($self_arr, b, |&x, _| {
+                            add_int_f64::<$t>(x as i128, -s, <$t>::MIN as i128, <$t>::MAX as i128)
+                        })?;
                         Ok(Self::$variant(out))
                     }
                     Self::Logical(b) => {
@@ -1559,6 +1601,69 @@ impl Value {
                     if !da.is_scalar() {
                         return Err(MathError::integer_class_mismatch());
                     }
+                    let s = da.as_slice()[0];
+                    return match other {
+                        Self::Int8(b) => {
+                            let out = b.map(|&y| {
+                                add_int_f64::<i8>(-(y as i128), s, i8::MIN as i128, i8::MAX as i128)
+                            });
+                            Ok(Self::Int8(out))
+                        }
+                        Self::Int16(b) => {
+                            let out = b.map(|&y| {
+                                add_int_f64::<i16>(
+                                    -(y as i128),
+                                    s,
+                                    i16::MIN as i128,
+                                    i16::MAX as i128,
+                                )
+                            });
+                            Ok(Self::Int16(out))
+                        }
+                        Self::Int32(b) => {
+                            let out = b.map(|&y| {
+                                add_int_f64::<i32>(
+                                    -(y as i128),
+                                    s,
+                                    i32::MIN as i128,
+                                    i32::MAX as i128,
+                                )
+                            });
+                            Ok(Self::Int32(out))
+                        }
+                        Self::Int64(b) => {
+                            let out = b.map(|&y| {
+                                add_int_f64::<i64>(
+                                    -(y as i128),
+                                    s,
+                                    i64::MIN as i128,
+                                    i64::MAX as i128,
+                                )
+                            });
+                            Ok(Self::Int64(out))
+                        }
+                        Self::UInt8(b) => {
+                            let out =
+                                b.map(|&y| add_int_f64::<u8>(-(y as i128), s, 0, u8::MAX as i128));
+                            Ok(Self::UInt8(out))
+                        }
+                        Self::UInt16(b) => {
+                            let out = b
+                                .map(|&y| add_int_f64::<u16>(-(y as i128), s, 0, u16::MAX as i128));
+                            Ok(Self::UInt16(out))
+                        }
+                        Self::UInt32(b) => {
+                            let out = b
+                                .map(|&y| add_int_f64::<u32>(-(y as i128), s, 0, u32::MAX as i128));
+                            Ok(Self::UInt32(out))
+                        }
+                        Self::UInt64(b) => {
+                            let out = b
+                                .map(|&y| add_int_f64::<u64>(-(y as i128), s, 0, u64::MAX as i128));
+                            Ok(Self::UInt64(out))
+                        }
+                        _ => Err(MathError::integer_class_mismatch()),
+                    };
                 }
                 let self_da = self.to_double_array()?;
                 match other {
@@ -1615,9 +1720,10 @@ impl Value {
                         if !b.is_scalar() {
                             return Err(MathError::integer_class_mismatch());
                         }
-                        let b_cast = b.map(|&x| x.saturating_cast());
-                        let out =
-                            elementwise_binary($self_arr, &b_cast, |x, y| x.saturating_mul(*y))?;
+                        let s = b.as_slice()[0];
+                        let out = elementwise_binary($self_arr, b, |&x, _| {
+                            mul_int_f64::<$t>(x as i128, s, <$t>::MIN as i128, <$t>::MAX as i128)
+                        })?;
                         Ok(Self::$variant(out))
                     }
                     Self::Logical(b) => {
@@ -1669,8 +1775,10 @@ impl Value {
                         if !b.is_scalar() {
                             return Err(MathError::integer_class_mismatch());
                         }
-                        let b_cast = b.map(|&x| x.saturating_cast());
-                        let out = elementwise_binary($self_arr, &b_cast, |x, y| $div_fn(*x, *y))?;
+                        let s = b.as_slice()[0];
+                        let out = elementwise_binary($self_arr, b, |&x, _| {
+                            ((x as f64) / s).saturating_cast()
+                        })?;
                         Ok(Self::$variant(out))
                     }
                     Self::Logical(b) => {
@@ -1702,6 +1810,34 @@ impl Value {
                     if !da.is_scalar() {
                         return Err(MathError::integer_class_mismatch());
                     }
+                    let s = da.as_slice()[0];
+                    return match other {
+                        Self::Int8(b) => {
+                            Ok(Self::Int8(b.map(|&y| (s / (y as f64)).saturating_cast())))
+                        }
+                        Self::Int16(b) => {
+                            Ok(Self::Int16(b.map(|&y| (s / (y as f64)).saturating_cast())))
+                        }
+                        Self::Int32(b) => {
+                            Ok(Self::Int32(b.map(|&y| (s / (y as f64)).saturating_cast())))
+                        }
+                        Self::Int64(b) => {
+                            Ok(Self::Int64(b.map(|&y| (s / (y as f64)).saturating_cast())))
+                        }
+                        Self::UInt8(b) => {
+                            Ok(Self::UInt8(b.map(|&y| (s / (y as f64)).saturating_cast())))
+                        }
+                        Self::UInt16(b) => {
+                            Ok(Self::UInt16(b.map(|&y| (s / (y as f64)).saturating_cast())))
+                        }
+                        Self::UInt32(b) => {
+                            Ok(Self::UInt32(b.map(|&y| (s / (y as f64)).saturating_cast())))
+                        }
+                        Self::UInt64(b) => {
+                            Ok(Self::UInt64(b.map(|&y| (s / (y as f64)).saturating_cast())))
+                        }
+                        _ => Err(MathError::integer_class_mismatch()),
+                    };
                 }
                 let self_da = self.to_double_array()?;
                 match other {
@@ -1742,6 +1878,127 @@ impl Value {
                     Self::UInt64(b) => {
                         let a_cast: DenseArray<u64> = self_da.map(|&x| x.saturating_cast());
                         elementwise_binary(&a_cast, b, |x, y| idiv_round_u64(*x, *y))
+                            .map(Self::UInt64)
+                    }
+                    _ => Err(MathError::integer_class_mismatch()),
+                }
+            }
+        }
+    }
+
+    fn pow_integer(&self, other: &Self) -> Result<Self, MathError> {
+        macro_rules! match_int_pow {
+            ($self_arr:expr, $variant:ident, $t:ty) => {
+                match other {
+                    Self::$variant(b) => {
+                        let out = elementwise_binary($self_arr, b, |&x, &y| {
+                            (x as f64).powf(y as f64).saturating_cast()
+                        })?;
+                        Ok(Self::$variant(out))
+                    }
+                    Self::Double(b) => {
+                        if !b.is_scalar() {
+                            return Err(MathError::integer_class_mismatch());
+                        }
+                        let s = b.as_slice()[0];
+                        let out = elementwise_binary($self_arr, b, |&x, _| {
+                            (x as f64).powf(s).saturating_cast()
+                        })?;
+                        Ok(Self::$variant(out))
+                    }
+                    Self::Logical(b) => {
+                        let out = elementwise_binary($self_arr, b, |&x, &y| {
+                            let e = if y { 1.0 } else { 0.0 };
+                            (x as f64).powf(e).saturating_cast()
+                        })?;
+                        Ok(Self::$variant(out))
+                    }
+                    Self::Char(b) => {
+                        let out = elementwise_binary($self_arr, b, |&x, &c| {
+                            (x as f64).powf(c as u32 as f64).saturating_cast()
+                        })?;
+                        Ok(Self::$variant(out))
+                    }
+                    _ => Err(MathError::integer_class_mismatch()),
+                }
+            };
+        }
+
+        match self {
+            Self::Int8(a) => match_int_pow!(a, Int8, i8),
+            Self::Int16(a) => match_int_pow!(a, Int16, i16),
+            Self::Int32(a) => match_int_pow!(a, Int32, i32),
+            Self::Int64(a) => match_int_pow!(a, Int64, i64),
+            Self::UInt8(a) => match_int_pow!(a, UInt8, u8),
+            Self::UInt16(a) => match_int_pow!(a, UInt16, u16),
+            Self::UInt32(a) => match_int_pow!(a, UInt32, u32),
+            Self::UInt64(a) => match_int_pow!(a, UInt64, u64),
+            _ => {
+                if let Self::Double(da) = self {
+                    if !da.is_scalar() {
+                        return Err(MathError::integer_class_mismatch());
+                    }
+                    let s = da.as_slice()[0];
+                    return match other {
+                        Self::Int8(b) => {
+                            Ok(Self::Int8(b.map(|&y| s.powf(y as f64).saturating_cast())))
+                        }
+                        Self::Int16(b) => {
+                            Ok(Self::Int16(b.map(|&y| s.powf(y as f64).saturating_cast())))
+                        }
+                        Self::Int32(b) => {
+                            Ok(Self::Int32(b.map(|&y| s.powf(y as f64).saturating_cast())))
+                        }
+                        Self::Int64(b) => {
+                            Ok(Self::Int64(b.map(|&y| s.powf(y as f64).saturating_cast())))
+                        }
+                        Self::UInt8(b) => {
+                            Ok(Self::UInt8(b.map(|&y| s.powf(y as f64).saturating_cast())))
+                        }
+                        Self::UInt16(b) => {
+                            Ok(Self::UInt16(b.map(|&y| s.powf(y as f64).saturating_cast())))
+                        }
+                        Self::UInt32(b) => {
+                            Ok(Self::UInt32(b.map(|&y| s.powf(y as f64).saturating_cast())))
+                        }
+                        Self::UInt64(b) => {
+                            Ok(Self::UInt64(b.map(|&y| s.powf(y as f64).saturating_cast())))
+                        }
+                        _ => Err(MathError::integer_class_mismatch()),
+                    };
+                }
+                let self_da = self.to_double_array()?;
+                match other {
+                    Self::Int8(b) => {
+                        elementwise_binary(&self_da, b, |&x, &y| x.powf(y as f64).saturating_cast())
+                            .map(Self::Int8)
+                    }
+                    Self::Int16(b) => {
+                        elementwise_binary(&self_da, b, |&x, &y| x.powf(y as f64).saturating_cast())
+                            .map(Self::Int16)
+                    }
+                    Self::Int32(b) => {
+                        elementwise_binary(&self_da, b, |&x, &y| x.powf(y as f64).saturating_cast())
+                            .map(Self::Int32)
+                    }
+                    Self::Int64(b) => {
+                        elementwise_binary(&self_da, b, |&x, &y| x.powf(y as f64).saturating_cast())
+                            .map(Self::Int64)
+                    }
+                    Self::UInt8(b) => {
+                        elementwise_binary(&self_da, b, |&x, &y| x.powf(y as f64).saturating_cast())
+                            .map(Self::UInt8)
+                    }
+                    Self::UInt16(b) => {
+                        elementwise_binary(&self_da, b, |&x, &y| x.powf(y as f64).saturating_cast())
+                            .map(Self::UInt16)
+                    }
+                    Self::UInt32(b) => {
+                        elementwise_binary(&self_da, b, |&x, &y| x.powf(y as f64).saturating_cast())
+                            .map(Self::UInt32)
+                    }
+                    Self::UInt64(b) => {
+                        elementwise_binary(&self_da, b, |&x, &y| x.powf(y as f64).saturating_cast())
                             .map(Self::UInt64)
                     }
                     _ => Err(MathError::integer_class_mismatch()),

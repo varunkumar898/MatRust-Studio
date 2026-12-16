@@ -887,11 +887,8 @@ impl Interpreter {
                             let s_res = self.eval_expr(a);
                             self.indexing_stack.pop();
                             let s_val = s_res?;
-                            let s_da = s_val
-                                .to_double_array()
+                            let (idxs, _) = extract_subscript_indices(&s_val)
                                 .map_err(|e| EvalError::Math { error: e, span })?;
-                            let idxs: Vec<usize> =
-                                s_da.as_slice().iter().map(|&x| x as usize).collect();
                             sub_indices.push(idxs);
                         }
 
@@ -944,51 +941,89 @@ impl Interpreter {
                         let slice_shape: Vec<usize> = sub_indices.iter().map(|s| s.len()).collect();
                         let slice_numel: usize = slice_shape.iter().product();
 
-                        if val.is_scalar() {
-                            let scalar_val = val
-                                .as_scalar_f64()
+                        let res_val = if matches!(current_val, Value::ComplexDouble(_))
+                            || matches!(val, Value::ComplexDouble(_))
+                        {
+                            let mut arr = current_val
+                                .to_complex_array()
+                                .unwrap_or_else(|_| DenseArray::empty());
+                            let rhs_arr = val
+                                .to_complex_array()
                                 .map_err(|e| EvalError::Math { error: e, span })?;
-                            for offset in 0..slice_numel {
-                                let coords = rustlab_math::offset_to_coords(offset, &slice_shape);
-                                let mut target_coords = Vec::with_capacity(sub_indices.len());
-                                for (d, &c) in coords.iter().enumerate() {
-                                    target_coords.push(sub_indices[d][c]);
-                                }
-                                current_arr
-                                    .set_subscript_grow(&target_coords, scalar_val)
+                            assign_subscripts_slice(
+                                &mut arr,
+                                &sub_indices,
+                                &slice_shape,
+                                slice_numel,
+                                &rhs_arr,
+                                val.is_scalar(),
+                                span,
+                            )?;
+                            Value::ComplexDouble(arr)
+                        } else if matches!(current_val, Value::Single(_)) {
+                            let mut arr = current_val
+                                .to_single_array()
+                                .unwrap_or_else(|_| DenseArray::empty());
+                            let rhs_arr = val
+                                .to_single_array()
+                                .map_err(|e| EvalError::Math { error: e, span })?;
+                            assign_subscripts_slice(
+                                &mut arr,
+                                &sub_indices,
+                                &slice_shape,
+                                slice_numel,
+                                &rhs_arr,
+                                val.is_scalar(),
+                                span,
+                            )?;
+                            Value::Single(arr)
+                        } else if let Value::Logical(mut arr) = current_val.clone() {
+                            if let Value::Logical(ref rhs_arr) = val {
+                                assign_subscripts_slice(
+                                    &mut arr,
+                                    &sub_indices,
+                                    &slice_shape,
+                                    slice_numel,
+                                    rhs_arr,
+                                    val.is_scalar(),
+                                    span,
+                                )?;
+                                Value::Logical(arr)
+                            } else {
+                                let rhs_arr = val
+                                    .to_double_array()
                                     .map_err(|e| EvalError::Math { error: e, span })?;
+                                assign_subscripts_slice(
+                                    &mut current_arr,
+                                    &sub_indices,
+                                    &slice_shape,
+                                    slice_numel,
+                                    &rhs_arr,
+                                    val.is_scalar(),
+                                    span,
+                                )?;
+                                Value::Double(current_arr)
                             }
                         } else {
-                            if val.numel() != slice_numel {
-                                return Err(EvalError::UserError {
-                                    identifier: "MATLAB:subsasgn:dimensionMismatch".to_string(),
-                                    message: "Subscripted assignment dimension mismatch."
-                                        .to_string(),
-                                    span,
-                                });
-                            }
-                            let val_da = val
+                            let rhs_arr = val
                                 .to_double_array()
                                 .map_err(|e| EvalError::Math { error: e, span })?;
-                            for offset in 0..slice_numel {
-                                let coords = rustlab_math::offset_to_coords(offset, &slice_shape);
-                                let mut target_coords = Vec::with_capacity(sub_indices.len());
-                                for (d, &c) in coords.iter().enumerate() {
-                                    target_coords.push(sub_indices[d][c]);
-                                }
-                                let elem = val_da.as_slice()[offset];
-                                current_arr
-                                    .set_subscript_grow(&target_coords, elem)
-                                    .map_err(|e| EvalError::Math { error: e, span })?;
+                            assign_subscripts_slice(
+                                &mut current_arr,
+                                &sub_indices,
+                                &slice_shape,
+                                slice_numel,
+                                &rhs_arr,
+                                val.is_scalar(),
+                                span,
+                            )?;
+                            if current_val.is_integer() {
+                                Value::Double(current_arr)
+                                    .cast_to(current_val.type_name())
+                                    .map_err(|e| EvalError::Math { error: e, span })?
+                            } else {
+                                Value::Double(current_arr)
                             }
-                        }
-
-                        let res_val = if current_val.is_integer() {
-                            Value::Double(current_arr)
-                                .cast_to(current_val.type_name())
-                                .map_err(|e| EvalError::Math { error: e, span })?
-                        } else {
-                            Value::Double(current_arr)
                         };
 
                         self.env.set(var_name, res_val.clone());
@@ -1442,135 +1477,56 @@ impl Interpreter {
                 return Ok(masked);
             }
 
-            if let Value::ComplexDouble(ref ca) = val {
-                let idx_arr = idx_val
-                    .to_double_array()
-                    .map_err(|e| EvalError::Math { error: e, span })?;
-
-                if idx_arr.is_scalar() {
-                    let i = idx_arr.as_slice()[0] as usize;
-                    let elem = *ca
-                        .get_linear(i)
-                        .map_err(|e| EvalError::Math { error: e, span })?;
-                    return Ok(Value::ComplexDouble(DenseArray::scalar(elem)));
-                } else {
-                    let mut sliced_data = Vec::with_capacity(idx_arr.numel());
-                    for &i_flt in idx_arr.as_slice() {
-                        let elem = *ca
-                            .get_linear(i_flt as usize)
-                            .map_err(|e| EvalError::Math { error: e, span })?;
-                        sliced_data.push(elem);
-                    }
-                    let out_shape = if matches!(args[0], Expr::Colon(_)) {
-                        vec![idx_arr.numel(), 1]
-                    } else {
-                        idx_arr.shape().to_vec()
-                    };
-                    let out_arr = DenseArray::from_vec(out_shape, sliced_data)
-                        .map_err(|e| EvalError::Math { error: e, span })?;
-                    return Ok(Value::ComplexDouble(out_arr));
-                }
-            }
-
-            let da = val
-                .to_double_array()
+            let (idxs, idx_shape) = extract_subscript_indices(&idx_val)
                 .map_err(|e| EvalError::Math { error: e, span })?;
-            let idx_arr = idx_val
-                .to_double_array()
-                .map_err(|e| EvalError::Math { error: e, span })?;
-
-            if idx_arr.is_scalar() {
-                let i = idx_arr.as_slice()[0] as usize;
-                let elem = *da
-                    .get_linear(i)
-                    .map_err(|e| EvalError::Math { error: e, span })?;
-                Ok(Value::scalar(elem))
+            let out_shape = if idxs.len() == 1 && idx_shape == [1, 1] {
+                vec![1, 1]
+            } else if matches!(args[0], Expr::Colon(_)) {
+                vec![idxs.len(), 1]
             } else {
-                // Slicing by vector of indices: A(1:4) or A(:)
-                let mut sliced_data = Vec::with_capacity(idx_arr.numel());
-                for &i_flt in idx_arr.as_slice() {
-                    let elem = *da
-                        .get_linear(i_flt as usize)
+                idx_shape
+            };
+
+            match &val {
+                Value::ComplexDouble(ca) => {
+                    let out_arr = ca
+                        .slice_linear(&idxs, out_shape)
                         .map_err(|e| EvalError::Math { error: e, span })?;
-                    sliced_data.push(elem);
+                    Ok(Value::ComplexDouble(out_arr))
                 }
-                let out_shape = if matches!(args[0], Expr::Colon(_)) {
-                    vec![idx_arr.numel(), 1]
-                } else {
-                    idx_arr.shape().to_vec()
-                };
-                let out_arr = DenseArray::from_vec(out_shape, sliced_data)
-                    .map_err(|e| EvalError::Math { error: e, span })?;
-                Ok(Value::Double(out_arr))
+                Value::Single(sa) => {
+                    let out_arr = sa
+                        .slice_linear(&idxs, out_shape)
+                        .map_err(|e| EvalError::Math { error: e, span })?;
+                    Ok(Value::Single(out_arr))
+                }
+                Value::Logical(la) => {
+                    let out_arr = la
+                        .slice_linear(&idxs, out_shape)
+                        .map_err(|e| EvalError::Math { error: e, span })?;
+                    Ok(Value::Logical(out_arr))
+                }
+                _ => {
+                    let da = val
+                        .to_double_array()
+                        .map_err(|e| EvalError::Math { error: e, span })?;
+                    let out_arr = da
+                        .slice_linear(&idxs, out_shape)
+                        .map_err(|e| EvalError::Math { error: e, span })?;
+                    if val.is_integer() {
+                        Value::Double(out_arr)
+                            .cast_to(val.type_name())
+                            .map_err(|e| EvalError::Math { error: e, span })
+                    } else {
+                        Ok(Value::Double(out_arr))
+                    }
+                }
             }
         } else {
             // Multi-subscript indexing: A(r, c, ...)
-            if let Value::ComplexDouble(ref ca) = val {
-                let mut subs = Vec::with_capacity(args.len());
-                let shp = ca.shape().to_vec();
-
-                for (d, a) in args.iter().enumerate() {
-                    let dim_len = if d == args.len() - 1 && shp.len() > args.len() {
-                        shp[d..].iter().product()
-                    } else {
-                        shp.get(d).copied().unwrap_or(1)
-                    };
-                    self.indexing_stack.push(IndexingContext {
-                        current_dim_len: dim_len,
-                        total_len: ca.numel(),
-                    });
-                    let sub_res = self.eval_expr(a);
-                    self.indexing_stack.pop();
-                    let sub_val = sub_res?;
-                    let sub_arr = sub_val
-                        .to_double_array()
-                        .map_err(|e| EvalError::Math { error: e, span })?;
-                    subs.push(sub_arr);
-                }
-
-                if subs.iter().all(|s| s.is_scalar()) {
-                    let coords: Vec<usize> =
-                        subs.iter().map(|s| s.as_slice()[0] as usize).collect();
-                    let elem = *ca
-                        .get_subscript(&coords)
-                        .map_err(|e| EvalError::Math { error: e, span })?;
-                    return Ok(Value::ComplexDouble(DenseArray::scalar(elem)));
-                } else {
-                    let dim_indices: Vec<Vec<usize>> = subs
-                        .iter()
-                        .map(|s| s.as_slice().iter().map(|&x| x as usize).collect())
-                        .collect();
-
-                    let out_shape: Vec<usize> = dim_indices.iter().map(|s| s.len()).collect();
-                    let norm_out_shape = rustlab_math::normalize_shape(&out_shape);
-                    let total_elements: usize = norm_out_shape.iter().product();
-                    let mut out_data = Vec::with_capacity(total_elements);
-
-                    for out_offset in 0..total_elements {
-                        let out_coords =
-                            rustlab_math::offset_to_coords(out_offset, &norm_out_shape);
-                        let mut target_coords = Vec::with_capacity(dim_indices.len());
-                        for (d, &c) in out_coords.iter().enumerate() {
-                            if d < dim_indices.len() {
-                                target_coords.push(dim_indices[d][c]);
-                            }
-                        }
-                        let elem = *ca
-                            .get_subscript(&target_coords)
-                            .map_err(|e| EvalError::Math { error: e, span })?;
-                        out_data.push(elem);
-                    }
-                    let out_arr = DenseArray::from_vec(norm_out_shape, out_data)
-                        .map_err(|e| EvalError::Math { error: e, span })?;
-                    return Ok(Value::ComplexDouble(out_arr));
-                }
-            }
-
-            let da = val
-                .to_double_array()
-                .map_err(|e| EvalError::Math { error: e, span })?;
-            let mut subs = Vec::with_capacity(args.len());
-            let shp = da.shape().to_vec();
+            let shp = val.shape().to_vec();
+            let total_len = val.numel();
+            let mut dim_indices = Vec::with_capacity(args.len());
 
             for (d, a) in args.iter().enumerate() {
                 let dim_len = if d == args.len() - 1 && shp.len() > args.len() {
@@ -1580,66 +1536,50 @@ impl Interpreter {
                 };
                 self.indexing_stack.push(IndexingContext {
                     current_dim_len: dim_len,
-                    total_len: da.numel(),
+                    total_len,
                 });
                 let sub_res = self.eval_expr(a);
                 self.indexing_stack.pop();
                 let sub_val = sub_res?;
-                let sub_arr = sub_val
-                    .to_double_array()
+                let (idxs, _) = extract_subscript_indices(&sub_val)
                     .map_err(|e| EvalError::Math { error: e, span })?;
-                subs.push(sub_arr);
+                dim_indices.push(idxs);
             }
 
-            // Scalar subscripts: A(r, c)
-            if subs.iter().all(|s| s.is_scalar()) {
-                let coords: Vec<usize> = subs.iter().map(|s| s.as_slice()[0] as usize).collect();
-                let elem = *da
-                    .get_subscript(&coords)
-                    .map_err(|e| EvalError::Math { error: e, span })?;
-                if val.is_integer() {
-                    let res = Value::scalar(elem)
-                        .cast_to(val.type_name())
+            match &val {
+                Value::ComplexDouble(ca) => {
+                    let out_arr = ca
+                        .slice_subscripts(&dim_indices)
                         .map_err(|e| EvalError::Math { error: e, span })?;
-                    Ok(res)
-                } else {
-                    Ok(Value::scalar(elem))
+                    Ok(Value::ComplexDouble(out_arr))
                 }
-            } else {
-                // General N-D tensor slice indexing: A(r, c, k, ...)
-                let dim_indices: Vec<Vec<usize>> = subs
-                    .iter()
-                    .map(|s| s.as_slice().iter().map(|&x| x as usize).collect())
-                    .collect();
-
-                let out_shape: Vec<usize> = dim_indices.iter().map(|s| s.len()).collect();
-                let norm_out_shape = rustlab_math::normalize_shape(&out_shape);
-                let total_elements: usize = norm_out_shape.iter().product();
-                let mut out_data = Vec::with_capacity(total_elements);
-
-                for out_offset in 0..total_elements {
-                    let out_coords = rustlab_math::offset_to_coords(out_offset, &norm_out_shape);
-                    let mut target_coords = Vec::with_capacity(dim_indices.len());
-                    for (d, &c) in out_coords.iter().enumerate() {
-                        if d < dim_indices.len() {
-                            target_coords.push(dim_indices[d][c]);
-                        }
+                Value::Single(sa) => {
+                    let out_arr = sa
+                        .slice_subscripts(&dim_indices)
+                        .map_err(|e| EvalError::Math { error: e, span })?;
+                    Ok(Value::Single(out_arr))
+                }
+                Value::Logical(la) => {
+                    let out_arr = la
+                        .slice_subscripts(&dim_indices)
+                        .map_err(|e| EvalError::Math { error: e, span })?;
+                    Ok(Value::Logical(out_arr))
+                }
+                _ => {
+                    let da = val
+                        .to_double_array()
+                        .map_err(|e| EvalError::Math { error: e, span })?;
+                    let out_arr = da
+                        .slice_subscripts(&dim_indices)
+                        .map_err(|e| EvalError::Math { error: e, span })?;
+                    if val.is_integer() {
+                        Value::Double(out_arr)
+                            .cast_to(val.type_name())
+                            .map_err(|e| EvalError::Math { error: e, span })
+                    } else {
+                        Ok(Value::Double(out_arr))
                     }
-                    let elem = *da
-                        .get_subscript(&target_coords)
-                        .map_err(|e| EvalError::Math { error: e, span })?;
-                    out_data.push(elem);
                 }
-                let out_arr = DenseArray::from_vec(norm_out_shape, out_data)
-                    .map_err(|e| EvalError::Math { error: e, span })?;
-                let res = if val.is_integer() {
-                    Value::Double(out_arr)
-                        .cast_to(val.type_name())
-                        .map_err(|e| EvalError::Math { error: e, span })?
-                } else {
-                    Value::Double(out_arr)
-                };
-                Ok(res)
             }
         }
     }
@@ -2898,4 +2838,65 @@ fn set_nested_field(val: &mut Value, path: &[&str], new_val: Value) {
         s.set_field(head, sub_val);
         *val = Value::Struct(s);
     }
+}
+
+/// Converts an evaluated subscript `Value` into 1-based `usize` indices and its shape.
+/// Logical masks expand to the 1-based positions of `true` elements (MATLAB `find` semantics).
+fn extract_subscript_indices(sub_val: &Value) -> Result<(Vec<usize>, Vec<usize>), MathError> {
+    if let Value::Logical(mask) = sub_val {
+        let idxs: Vec<usize> = mask
+            .as_slice()
+            .iter()
+            .enumerate()
+            .filter_map(|(i, &b)| if b { Some(i + 1) } else { None })
+            .collect();
+        let len = idxs.len();
+        return Ok((idxs, vec![len, 1]));
+    }
+    let da = sub_val.to_double_array()?;
+    let idxs = da.as_slice().iter().map(|&x| x as usize).collect();
+    Ok((idxs, da.shape().to_vec()))
+}
+
+/// Writes a scalar or matching-numel slice into `arr` at the Cartesian product of `sub_indices`.
+fn assign_subscripts_slice<T: Clone + Default>(
+    arr: &mut DenseArray<T>,
+    sub_indices: &[Vec<usize>],
+    slice_shape: &[usize],
+    slice_numel: usize,
+    rhs_arr: &DenseArray<T>,
+    is_scalar: bool,
+    span: Span,
+) -> Result<(), EvalError> {
+    if is_scalar {
+        let scalar_val = rhs_arr.as_slice()[0].clone();
+        for offset in 0..slice_numel {
+            let coords = rustlab_math::offset_to_coords(offset, slice_shape);
+            let mut target_coords = Vec::with_capacity(sub_indices.len());
+            for (d, &c) in coords.iter().enumerate() {
+                target_coords.push(sub_indices[d][c]);
+            }
+            arr.set_subscript_grow(&target_coords, scalar_val.clone())
+                .map_err(|e| EvalError::Math { error: e, span })?;
+        }
+        return Ok(());
+    }
+    if rhs_arr.numel() != slice_numel {
+        return Err(EvalError::UserError {
+            identifier: "MATLAB:subsasgn:dimensionMismatch".to_string(),
+            message: "Subscripted assignment dimension mismatch.".to_string(),
+            span,
+        });
+    }
+    for offset in 0..slice_numel {
+        let coords = rustlab_math::offset_to_coords(offset, slice_shape);
+        let mut target_coords = Vec::with_capacity(sub_indices.len());
+        for (d, &c) in coords.iter().enumerate() {
+            target_coords.push(sub_indices[d][c]);
+        }
+        let elem = rhs_arr.as_slice()[offset].clone();
+        arr.set_subscript_grow(&target_coords, elem)
+            .map_err(|e| EvalError::Math { error: e, span })?;
+    }
+    Ok(())
 }

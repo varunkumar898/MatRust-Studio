@@ -445,6 +445,38 @@ impl<T: Default + Clone> DenseArray<T> {
         self.data[offset] = val;
         Ok(())
     }
+
+    /// Slices the array by 1-based linear indices and reshapes to `out_shape`.
+    pub fn slice_linear(
+        &self,
+        indices: &[usize],
+        out_shape: Vec<usize>,
+    ) -> Result<Self, MathError> {
+        let mut sliced_data = Vec::with_capacity(indices.len());
+        for &idx in indices {
+            sliced_data.push(self.get_linear(idx)?.clone());
+        }
+        Self::from_vec(out_shape, sliced_data)
+    }
+
+    /// Slices the array by 1-based per-dimension subscript vectors.
+    pub fn slice_subscripts(&self, dim_indices: &[Vec<usize>]) -> Result<Self, MathError> {
+        let out_shape: Vec<usize> = dim_indices.iter().map(|s| s.len()).collect();
+        let norm_out_shape = normalize_shape(&out_shape);
+        let total_elements: usize = norm_out_shape.iter().product();
+        let mut out_data = Vec::with_capacity(total_elements);
+
+        for out_offset in 0..total_elements {
+            let out_coords = offset_to_coords(out_offset, &norm_out_shape);
+            let mut target_coords = Vec::with_capacity(dim_indices.len());
+            for (d, dim_idx) in dim_indices.iter().enumerate() {
+                let c = out_coords.get(d).copied().unwrap_or(0);
+                target_coords.push(dim_idx[c]);
+            }
+            out_data.push(self.get_subscript(&target_coords)?.clone());
+        }
+        Self::from_vec(norm_out_shape, out_data)
+    }
 }
 
 impl<T: Clone> DenseArray<T> {

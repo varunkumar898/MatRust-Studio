@@ -250,3 +250,120 @@ fn test_lb4_clc_sets_flag_and_clears_prior_output_in_script() {
         "clc_requested must reset on subsequent eval_script calls without clc"
     );
 }
+
+#[test]
+fn test_e1_1_nd_indexing_logical_masks_and_type_preservation() {
+    use rustlab_math::DenseArray;
+
+    let mut interp = Interpreter::new();
+    let a_arr = DenseArray::from_vec(vec![2, 3, 2], (1..=12).map(|x| x as f64).collect()).unwrap();
+    let l_arr = DenseArray::from_vec(vec![2, 2], vec![true, false, false, true]).unwrap();
+    let s_arr = DenseArray::from_vec(vec![2, 2], vec![1.0f32, 3.0, 2.0, 4.0]).unwrap();
+    interp.env.set("A", Value::Double(a_arr));
+    interp.env.set("L", Value::Logical(l_arr));
+    interp.env.set("S", Value::Single(s_arr));
+
+    interp
+        .eval_script(
+            "
+            m = [true, false, true];
+            B = A(:, m, 2);
+            A(:, m, 1) = [10, 20; 30, 40];
+            L_row = L(1, :);
+            L_lin = L(1);
+            S_row = S(2, :);
+            ",
+        )
+        .unwrap();
+
+    let b = interp.env.get("B").unwrap();
+    assert_eq!(b.shape(), &[2, 2]);
+    assert_eq!(
+        b.to_double_array().unwrap().as_slice(),
+        &[7.0, 8.0, 11.0, 12.0]
+    );
+
+    let a = interp.env.get("A").unwrap().to_double_array().unwrap();
+    assert_eq!(*a.get_subscript(&[1, 1, 1]).unwrap(), 10.0);
+    assert_eq!(*a.get_subscript(&[2, 1, 1]).unwrap(), 30.0);
+    assert_eq!(*a.get_subscript(&[1, 2, 1]).unwrap(), 3.0);
+    assert_eq!(*a.get_subscript(&[2, 2, 1]).unwrap(), 4.0);
+    assert_eq!(*a.get_subscript(&[1, 3, 1]).unwrap(), 20.0);
+    assert_eq!(*a.get_subscript(&[2, 3, 1]).unwrap(), 40.0);
+
+    match interp.env.get("L_row").unwrap() {
+        Value::Logical(arr) => {
+            assert_eq!(arr.shape(), &[1, 2]);
+            assert_eq!(arr.as_slice(), &[true, false]);
+        }
+        other => panic!(
+            "expected Value::Logical for L_row, got {:?}",
+            other.type_name()
+        ),
+    }
+    match interp.env.get("L_lin").unwrap() {
+        Value::Logical(arr) => {
+            assert_eq!(arr.as_slice(), &[true]);
+        }
+        other => panic!(
+            "expected Value::Logical for L_lin, got {:?}",
+            other.type_name()
+        ),
+    }
+    match interp.env.get("S_row").unwrap() {
+        Value::Single(arr) => {
+            assert_eq!(arr.shape(), &[1, 2]);
+            assert_eq!(arr.as_slice(), &[3.0f32, 4.0f32]);
+        }
+        other => panic!(
+            "expected Value::Single for S_row, got {:?}",
+            other.type_name()
+        ),
+    }
+}
+
+#[test]
+fn test_e1_1_nd_complex_assignment_preserves_imag() {
+    let mut interp = Interpreter::new();
+    interp
+        .eval_script(
+            "
+            C = [1+2i, 3+4i];
+            C(1, 2, 2) = 5+6i;
+            ",
+        )
+        .unwrap();
+
+    match interp.env.get("C").unwrap() {
+        Value::ComplexDouble(arr) => {
+            assert_eq!(arr.shape(), &[1, 2, 2]);
+            let c121 = arr.get_subscript(&[1, 2, 1]).unwrap();
+            assert!((c121.re - 3.0).abs() < 1e-12 && (c121.im - 4.0).abs() < 1e-12);
+            let c122 = arr.get_subscript(&[1, 2, 2]).unwrap();
+            assert!((c122.re - 5.0).abs() < 1e-12 && (c122.im - 6.0).abs() < 1e-12);
+        }
+        other => panic!("expected Value::ComplexDouble, got {:?}", other.type_name()),
+    }
+}
+
+#[test]
+fn test_e1_1_nd_implicit_expansion_in_eval() {
+    use rustlab_math::DenseArray;
+
+    let mut interp = Interpreter::new();
+    let a_arr = DenseArray::from_vec(vec![2, 1, 3], (1..=6).map(|x| x as f64).collect()).unwrap();
+    interp.env.set("A", Value::Double(a_arr));
+    interp
+        .eval_script(
+            "
+            B = [10, 20];
+            C = A + B;
+            ",
+        )
+        .unwrap();
+
+    let c = interp.env.get("C").unwrap().to_double_array().unwrap();
+    assert_eq!(c.shape(), &[2, 2, 3]);
+    assert_eq!(*c.get_subscript(&[1, 1, 1]).unwrap(), 11.0);
+    assert_eq!(*c.get_subscript(&[2, 2, 3]).unwrap(), 26.0);
+}

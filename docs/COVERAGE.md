@@ -10,6 +10,8 @@ This registry tracks the implementation, test verification, and oracle status of
 | **Tier F2** | Advanced Toolboxes (Control Systems, Signal Processing, Robotics, Optimization) | 80 | 38 | 24 | 18 | **47.5%** (38 / 80) |
 | **Total** | Full Numerical Computing Registry | 330 | 263 | 44 | 23 | **79.7%** (263 / 330) |
 
+> **Verified Audit Reconciliation (`E0`, 2026-12-16):** `scripts/check_docs.py` verifies **293** `register_builtin` entries in `crates/rustlab-stdlib/src/lib.rs` and **300** documented/help entries (`docs/functions/*.md` and `help.rs`), including `MG1–MG5` additions (`del2`, `divergence`, `curl`, `integral`, `integral2`, `integral3`, `quad`, `quadgk`, `ode15s`, `odeset`, `deconv`, `freqz`, `residue`, `spline`, `pchip`, `pwelch`, `spectrogram`, `fminbnd`, `fminunc`, `fsolve`, `lsqnonlin`, `lsqcurvefit`, `linprog`, `optimset`, and 2D/3D plotting builtins — see [SUPPORTED_FUNCTIONS.md](SUPPORTED_FUNCTIONS.md) for the full 300-entry list). The F1/F2 table above preserves the original baseline accounting pending the `F15.01` Octave gap audit.
+
 ---
 
 ## Tier F1: Core Language & Numerical Computing
